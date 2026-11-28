@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "depot",
+  "account_id": "467320cf5ec25a22c7dcaf4483538663",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "depot.niklas.top", "custom_domain": true }],
+  // Client ID of the integration from the Parqet developer console; empty disables the Parqet import.
+  // EB_APP_ID: application of the Enable Banking control panel, its private key is the secret EB_PRIVATE_KEY.
+  "vars": { "PARQET_CLIENT_ID": "01a21f4d-4be6-739a-a04f-5da9fe2fc915", "EB_APP_ID": "a7d3109d-87dd-4396-b82d-568e726b3b8c" },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [{ "binding": "DB", "database_name": "depot", "database_id": "fed5cc0b-7fb2-414b-aca2-83c99734850f" }],
+  "triggers": { "crons": ["*/30 6-22 * * 1-5", "0 7 * * 6,7"] },
+  "observability": { "enabled": true }
+}

@@ -1,0 +1,153 @@
+import { useMemo, useState } from 'react';
+import type { Activity } from '../../shared/types';
+import { alignPrices, holdingTwr } from '../../shared/calc';
+import { useStore } from '../store';
+import { ACT_LABEL, day, eur, MONTHS, num, pct, SERIES, signed, signedPct, tone, TYPE_ONE } from '../format';
+import { Avatar, barOption, Card, Delta, EChart, LineChart, Stat, Tabs } from '../ui';
+import { T } from '../theme';
+import { Top } from '../main';
+import { ActivityForm, ActivityTable } from './Activities';
+import { holdingGain } from './Dashboard';
+
+export default function HoldingPage({ isin }: { isin: string }) {
+  const s = useStore();
+  const m = s.all;
+  const h = m.byIsin.get(isin);
+  const [mode, setMode] = useState<'Kurs' | 'Positionswert'>('Kurs');
+  const [divBy, setDivBy] = useState<'Monat' | 'Quartal' | 'Jahr'>('Monat');
+  const [edit, setEdit] = useState<Partial<Activity> | null>(null);
+  const b = m.days.length - 1;
+  const first = h ? Math.max(0, h.acts[0].d - 5) : 0;
+  const from = Math.max(first, s.rangeStart);
+  const days = useMemo(() => m.days.slice(from, b + 1), [m, from, b]);
+  const inst = s.instruments.get(isin);
+
+  const chart = useMemo(() => {
+    if (!h) return null;
+    const px = m.price.get(isin)!, sh = m.shares.get(isin)!;
+    const data = days.map((_, i) => (mode === 'Kurs' ? px[from + i] : sh[from + i] * px[from + i]));
+    const marks = h.acts.filter(x => x.d >= from && (x.type === 'buy' || x.type === 'sell' || x.type.startsWith('transfer'))).map(x => ({
+      day: m.days[x.d], value: mode === 'Kurs' ? x.nPrice ?? px[x.d] : sh[x.d] * px[x.d], color: x.type === 'buy' || x.type === 'transfer_in' ? T.good : T.bad,
+      label: `${ACT_LABEL[x.type]} am ${day(x.date)}<br>${num(x.nShares)} × ${eur(x.nPrice ?? 0)}`,
+    }));
+    const series: { name: string; data: number[]; color: string; area?: boolean; dashed?: boolean }[] = [{ name: mode, data, color: SERIES[0], area: true }];
+    if (mode === 'Positionswert') {
+      // Open cost basis per day, first in first out like the model, so the gap to the value is the price gain.
+      const cost = new Float64Array(m.days.length);
+      const lots: { shares: number; cost: number }[] = [];
+      let open = 0, held = 0, p = 0;
+      for (let d = 0; d < m.days.length; d++) {
+        for (; p < h.acts.length && h.acts[p].d <= d; p++) {
+          const x = h.acts[p];
+          if (x.type === 'buy' || x.type === 'transfer_in') { lots.push({ shares: x.nShares, cost: x.amount }); held += x.nShares; open += x.amount; }
+          else if (x.type === 'sell' || x.type === 'transfer_out') {
+            let left = Math.min(x.nShares, held);
+            while (left > 1e-9 && lots.length) {
+              const lot = lots[0], take = Math.min(lot.shares, left), c = lot.cost * (take / lot.shares);
+              lot.shares -= take; lot.cost -= c; open -= c; left -= take;
+              if (lot.shares <= 1e-9) lots.shift();
+            }
+            held = Math.max(0, held - x.nShares);
+            if (held < 1e-7) { held = 0; open = 0; lots.length = 0; }
+          }
+        }
+        cost[d] = open;
+      }
+      series.push({ name: 'Investiert', data: days.map((_, i) => cost[from + i]), color: T.soft, dashed: true });
+    }
+    return { series, marks };
+  }, [h, m, days, from, mode, isin]);
+  const plain = useMemo(() => { const px = alignPrices(m.days, m.index, s.prices[isin]); return [{ name: 'Kurs', data: days.map((_, i) => px[from + i]), color: SERIES[0], area: true }]; }, [m, s.prices, isin, days, from]);
+
+  // Payouts of this holding: totals, the last twelve months and one bar per year.
+  const divs = useMemo(() => {
+    const list = h?.acts.filter(x => x.type === 'dividend') ?? [];
+    if (!h || !list.length) return null;
+    const sh = m.shares.get(isin)!;
+    const yearAgo = new Date(new Date(s.today).setFullYear(new Date(s.today).getFullYear() - 1)).toISOString().slice(0, 10);
+    let total = 0, tax = 0, ttm = 0;
+    for (const x of list) {
+      total += x.amount; tax += x.tax || 0;
+      if (x.date.slice(0, 10) > yearAgo) ttm += x.amount;
+    }
+    const last = list[list.length - 1], lastShares = sh[last.d] || sh[Math.max(0, last.d - 1)];
+    // One bar per month, quarter or year, gaps included, from the first payout until today.
+    const keyOf = (d: string) => (divBy === 'Jahr' ? d.slice(0, 4) : divBy === 'Quartal' ? `${d.slice(0, 4)}-Q${Math.ceil(+d.slice(5, 7) / 3)}` : d.slice(0, 7));
+    const sums = new Map<string, number>();
+    for (const x of list) sums.set(keyOf(x.date), (sums.get(keyOf(x.date)) ?? 0) + x.amount);
+    const keys: string[] = [];
+    for (let y = +list[0].date.slice(0, 4), mo = +list[0].date.slice(5, 7); y < +s.today.slice(0, 4) || (y === +s.today.slice(0, 4) && mo <= +s.today.slice(5, 7)); mo === 12 ? (y++, mo = 1) : mo++) {
+      const k = keyOf(`${y}-${String(mo).padStart(2, '0')}`);
+      if (keys[keys.length - 1] !== k) keys.push(k);
+    }
+    const label = (k: string) => (divBy === 'Jahr' ? k : divBy === 'Quartal' ? `${k.slice(5)} ${k.slice(2, 4)}` : `${MONTHS[+k.slice(5) - 1]} ${k.slice(2, 4)}`);
+    return { total, tax, ttm, count: list.length, last, perShare: lastShares ? last.amount / lastShares : 0, option: barOption(keys.map(label), [{ name: 'Dividenden (brutto)', data: keys.map(k => sums.get(k) ?? 0), color: SERIES[0] }]) };
+  }, [h, m, isin, s.today, divBy]);
+
+  if (!h) {
+    // Not held: a watchlist or comparison instrument, show the plain price chart.
+    const series = s.prices[isin];
+    return (
+      <>
+        <Top title={inst?.name ?? isin} filter={false} />
+        <Card title="Kurs">{series?.length ? <LineChart title={inst?.name ?? isin} days={days} series={plain} kind="eur" height={360} /> : <p className="empty">Für dieses Wertpapier liegen keine Kurse vor.</p>}</Card>
+      </>
+    );
+  }
+  const tags = s.meta.get(isin)?.tags ?? [];
+  const toggleTag = (id: string) => s.saveDoc('meta', isin, { ...s.meta.get(isin), tags: tags.includes(id) ? tags.filter(t => t !== id) : [...tags, id] });
+  const twr = holdingTwr(m, h, s.rangeStart, b), gain = holdingGain(m, h, s.rangeStart, b);
+  const rows = s.raw.activities.filter(x => x.isin === isin).reverse();
+  const estimated = h.acts.some(x => x.estimated);
+
+  return (
+    <>
+      <Top title="" filter={false}><button className="btn primary" onClick={() => setEdit({ isin, name: h.name, portfolio: h.acts[0].portfolio })}>Aktivität hinzufügen</button></Top>
+      <div className="stack">
+        <Card>
+          <div style={{ display: 'flex', gap: 14, alignItems: 'center', marginBottom: 18, flexWrap: 'wrap' }}>
+            <Avatar name={h.name} isin={isin} />
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <h1 style={{ fontSize: 20 }}>{h.name}</h1>
+              <span className="muted">{TYPE_ONE[h.type]} · {isin.replace('CRYPTO-', '')}{inst?.wkn ? ' · WKN ' + inst.wkn : ''}{inst?.country ? ' · ' + inst.country : ''}{inst?.sector ? ' · ' + inst.sector : ''}</span>
+            </div>
+            <div>{s.tags.map(t => <button key={t.id} className={'chip' + (tags.includes(t.id) ? ' on' : '')} style={{ marginLeft: 6 }} onClick={() => toggleTag(t.id)}><i style={{ background: SERIES[t.color % 8] }} />{t.name}</button>)}{s.tags.length === 0 && <a className="chip" href="#/portfolios">Tags anlegen</a>}</div>
+          </div>
+          <div className="hero-stats">
+            <Stat big label="Position" value={eur(h.value)} sub={`${num(h.shares)} × ${eur(h.price)}`} />
+            <Stat label="Kursgewinn" value={<span className={tone(h.unrealized)}>{signed(h.unrealized)}</span>} sub={h.cost ? signedPct(h.unrealized / h.cost) : undefined} />
+            <Stat label="Einstieg" value={eur(h.cost)} sub={h.shares ? `Ø ${eur(h.avgPrice)}` : undefined} />
+            <Stat label="Realisiert" value={<span className={tone(h.realized)}>{signed(h.realized)}</span>} />
+            <Stat label="Dividenden" value={eur(h.dividends)} sub={h.cost && h.dividends ? pct(h.dividends / h.cost) + ' auf Einstand' : undefined} />
+            <Stat label={`TTWROR (${s.range})`} value={<Delta percent={twr} />} sub={signed(gain)} />
+            <Stat label="Gebühren und Steuern" value={eur(h.fees + h.taxes)} />
+          </div>
+          {!h.priced && <p className="notice" style={{ marginTop: 14 }}>Für dieses Wertpapier gibt es keine Kursdaten mehr. Die Bewertung nutzt die Kurse aus deinen Abrechnungen.</p>}
+          {estimated && <p className="notice" style={{ marginTop: 14 }}>Mindestens eine Einlieferung hat keinen Einstandskurs und wird mit dem Tageskurs bewertet. Du kannst den Kurs in der Aktivität nachtragen.</p>}
+        </Card>
+        <Card title={<Tabs value={mode} onChange={setMode} options={['Kurs', 'Positionswert'] as const} />} action={<Tabs value={s.range} onChange={s.setRange} options={['1M', '6M', '1J', '3J', 'Max'] as const} />}>
+          <LineChart title={h.name} days={days} series={chart!.series} kind="eur" marks={chart!.marks} height={360} />
+          <div className="legend">{mode === 'Positionswert' && <><span><i style={{ background: SERIES[0] }} />Positionswert<b>{eur(h.value)}</b></span><span><i style={{ background: T.soft }} />Investiert<b>{eur(h.cost)}</b></span></>}<span><i style={{ background: T.good, borderRadius: 4 }} />Kauf oder Einlieferung</span><span><i style={{ background: T.bad, borderRadius: 4 }} />Verkauf oder Auslieferung</span></div>
+        </Card>
+        {divs && (
+          <Card title="Dividenden" action={<Tabs value={divBy} onChange={setDivBy} options={['Monat', 'Quartal', 'Jahr'] as const} />}>
+            <div className="hero-stats four" style={{ marginBottom: 18 }}>
+              <Stat label="Ausgezahlt (brutto)" value={eur(divs.total)} sub={`${divs.count} ${divs.count === 1 ? 'Zahlung' : 'Zahlungen'}`} />
+              <Stat label="Letzte 12 Monate" value={eur(divs.ttm)} sub={h.cost && divs.ttm ? pct(divs.ttm / h.cost) + ' auf Einstand' : undefined} />
+              <Stat label="Letzte Zahlung" value={eur(divs.last.amount)} sub={day(divs.last.date) + (divs.perShare ? ` · ${eur(divs.perShare)}/Stk.` : '')} />
+              <Stat label="Steuern darauf" value={eur(divs.tax)} sub={`netto ${eur(divs.total - divs.tax)}`} />
+            </div>
+            <EChart key={divBy} option={divs.option} height={220} />
+          </Card>
+        )}
+        {inst?.sectors && (
+          <Card title="Branchen des Fonds">
+            <table><tbody>{Object.entries(inst.sectors).sort((x, y) => y[1] - x[1]).slice(0, 10).map(([k, v]) => <tr key={k}><td className="left">{k}</td><td className="num"><div className="bar-cell">{pct(v / 100)}<span style={{ width: v * 3 }} /></div></td></tr>)}</tbody></table>
+          </Card>
+        )}
+        <Card title={`Aktivitäten (${rows.length})`}><ActivityTable rows={rows} onEdit={setEdit} limit={40} /></Card>
+      </div>
+      {edit && <ActivityForm initial={edit} onClose={() => setEdit(null)} />}
+    </>
+  );
+}

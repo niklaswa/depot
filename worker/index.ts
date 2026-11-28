@@ -1,0 +1,539 @@
+import type { Activity, Instrument } from '../shared/types';
+import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse } from '@simplewebauthn/server';
+import { DEMO_ISINS } from '../shared/demo';
+import { fetchHistory, MASTER_VERSION, resolveInstrument, searchInstruments } from '../shared/provider';
+import { BACKUP_MAX_FILE, backupCreate, backupDelete, backupExport, BackupError, backupGet, backupList, backupRestore } from './backup';
+import { TrError, trForget, trLogin, trPoll, trPreview, trStatus } from './tr';
+import { bankConnect, BankError, bankPush, bankReady, bankRemove, bankSession, bankState, bankSync, type PushedAccount } from './bank';
+
+interface Env {
+  DB: D1Database;
+  ASSETS: Fetcher;
+  APP_PASSWORD: string;
+  SESSION_SECRET: string;
+  /** Client ID of the integration registered in the Parqet developer console. */
+  PARQET_CLIENT_ID?: string;
+  /** Enable Banking application and its private key; both empty disables the bank sync. */
+  EB_APP_ID?: string;
+  EB_PRIVATE_KEY?: string;
+}
+
+const DEFAULT_BENCHMARKS = ['IE00BK5BQT80', 'US78378X1072', 'DE0008469008'];
+const COLS = ['id', 'type', 'date', 'isin', 'name', 'shares', 'price', 'amount', 'fee', 'tax', 'source', 'doc', 'file', 'note', 'portfolio', 'meta'] as const;
+const DOC_KINDS = ['portfolio', 'tag', 'view', 'watchlist', 'meta', 'settings'];
+const SESSION_DAYS = 90;
+const OWNER = 'owner';
+const MAX_USERS = 500;
+const MAX_ACTIVITIES = 30_000;
+const OPEN_TTL = 15 * 60_000;
+const RETRY_TTL = 60 * 60_000;
+
+const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
+  new Response(typeof data === 'string' ? data : JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers } });
+
+const enc = new TextEncoder();
+const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function hmac(secret: string, msg: string) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hex(await crypto.subtle.sign('HMAC', key, enc.encode(msg)));
+}
+async function same(a: string, b: string) {
+  const [x, y] = await Promise.all([crypto.subtle.digest('SHA-256', enc.encode(a)), crypto.subtle.digest('SHA-256', enc.encode(b))]);
+  const u = new Uint8Array(x), v = new Uint8Array(y);
+  let diff = 0;
+  for (let i = 0; i < u.length; i++) diff |= u[i] ^ v[i];
+  return diff === 0;
+}
+const cookieOf = (req: Request, name: string) => req.headers.get('cookie')?.match(new RegExp(`(?:^|; )${name}=([^;]+)`))?.[1];
+const setCookie = (name: string, value: string, maxAge: number) => `${name}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
+
+/** Returns the signed-in user id. The static password only works as an API token for the owner's scripts. */
+async function auth(req: Request, env: Env): Promise<string | null> {
+  const bearer = req.headers.get('authorization')?.replace(/^Bearer /, '');
+  if (bearer) return (await same(bearer, env.APP_PASSWORD)) ? OWNER : null;
+  const [exp, uid, sig] = cookieOf(req, 'depot')?.split('.') ?? [];
+  if (!exp || !uid || !sig || Number(exp) < Date.now()) return null;
+  return (await same(sig, await hmac(env.SESSION_SECRET, exp + '.' + uid))) ? uid : null;
+}
+async function session(env: Env, uid: string): Promise<string> {
+  const exp = String(Date.now() + SESSION_DAYS * 864e5);
+  return setCookie('depot', `${exp}.${uid}.${await hmac(env.SESSION_SECRET, exp + '.' + uid)}`, SESSION_DAYS * 86400);
+}
+
+// The WebAuthn challenge travels in a signed, short-lived cookie, so no server state is needed.
+async function putChallenge(env: Env, data: Record<string, unknown>): Promise<string> {
+  const body = b64(enc.encode(JSON.stringify({ ...data, exp: Date.now() + 5 * 60_000 })));
+  return setCookie('depot_ch', `${body}.${await hmac(env.SESSION_SECRET, 'ch.' + body)}`, 300);
+}
+async function takeChallenge(req: Request, env: Env): Promise<any | null> {
+  const [body, sig] = cookieOf(req, 'depot_ch')?.split('.') ?? [];
+  if (!body || !sig || !(await same(sig, await hmac(env.SESSION_SECRET, 'ch.' + body)))) return null;
+  const data = JSON.parse(new TextDecoder().decode(unb64(body)));
+  return data.exp > Date.now() ? data : null;
+}
+
+async function authApi(req: Request, env: Env, path: string, uid: string | null): Promise<Response | null> {
+  const url = new URL(req.url);
+  const rpID = url.hostname, origin = url.origin;
+  const body = req.method === 'POST' ? ((await req.json().catch(() => ({}))) as any) : {};
+
+  if (path === '/api/auth/register/options') {
+    let target = uid, name = String(body.name ?? '').trim().slice(0, 40);
+    if (!target) {
+      if (!name) return json({ error: 'Bitte gib einen Namen an.' }, 400);
+      {
+        const count = await env.DB.prepare('SELECT COUNT(*) n FROM users').first<{ n: number }>();
+        if ((count?.n ?? 0) >= MAX_USERS) return json({ error: 'Aktuell sind keine neuen Konten möglich.' }, 403);
+        target = 'u' + crypto.randomUUID().replace(/-/g, '');
+      }
+    } else {
+      name = (await env.DB.prepare('SELECT name FROM users WHERE id = ?').bind(target).first<{ name: string }>())?.name ?? (name || 'Depot');
+    }
+    const existing = await env.DB.prepare('SELECT id, transports FROM credentials WHERE user_id = ?').bind(target).all<{ id: string; transports: string | null }>();
+    const options = await generateRegistrationOptions({
+      rpName: 'Depot', rpID, userName: name, userDisplayName: name, userID: enc.encode(target), attestationType: 'none',
+      excludeCredentials: existing.results.map(c => ({ id: c.id, transports: c.transports ? JSON.parse(c.transports) : undefined })),
+      authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },
+    });
+    return json(options, 200, { 'set-cookie': await putChallenge(env, { c: options.challenge, uid: target, name, kind: 'reg' }) });
+  }
+
+  if (path === '/api/auth/register/verify') {
+    const ch = await takeChallenge(req, env);
+    if (!ch || ch.kind !== 'reg') return json({ error: 'Die Anfrage ist abgelaufen, bitte erneut versuchen.' }, 400);
+    const res = await verifyRegistrationResponse({ response: body.response, expectedChallenge: ch.c, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: false });
+    if (!res.verified || !res.registrationInfo) return json({ error: 'Der Passkey konnte nicht bestätigt werden.' }, 400);
+    const cred = res.registrationInfo.credential;
+    await env.DB.batch([
+      env.DB.prepare('INSERT OR IGNORE INTO users (id, name, created_at) VALUES (?, ?, ?)').bind(ch.uid, ch.name, Date.now()),
+      env.DB.prepare('INSERT INTO credentials (id, user_id, public_key, counter, transports, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(cred.id, ch.uid, b64(cred.publicKey), cred.counter, JSON.stringify(cred.transports ?? []), Date.now()),
+    ]);
+    const headers = new Headers({ 'content-type': 'application/json', 'cache-control': 'no-store' });
+    headers.append('set-cookie', await session(env, ch.uid));
+    headers.append('set-cookie', setCookie('depot_ch', '', 0));
+    return new Response(JSON.stringify({ ok: true }), { headers });
+  }
+
+  if (path === '/api/auth/login/options') {
+    const options = await generateAuthenticationOptions({ rpID, userVerification: 'preferred' });
+    return json(options, 200, { 'set-cookie': await putChallenge(env, { c: options.challenge, kind: 'auth' }) });
+  }
+
+  if (path === '/api/auth/login/verify') {
+    const ch = await takeChallenge(req, env);
+    if (!ch || ch.kind !== 'auth') return json({ error: 'Die Anfrage ist abgelaufen, bitte erneut versuchen.' }, 400);
+    const cred = await env.DB.prepare('SELECT id, user_id, public_key, counter, transports FROM credentials WHERE id = ?').bind(String(body.response?.id ?? '')).first<{ id: string; user_id: string; public_key: string; counter: number; transports: string | null }>();
+    if (!cred) return json({ error: 'Dieser Passkey ist hier nicht bekannt.' }, 401);
+    const res = await verifyAuthenticationResponse({
+      response: body.response, expectedChallenge: ch.c, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: false,
+      credential: { id: cred.id, publicKey: unb64(cred.public_key), counter: cred.counter, transports: cred.transports ? JSON.parse(cred.transports) : undefined },
+    });
+    if (!res.verified) return json({ error: 'Anmeldung fehlgeschlagen.' }, 401);
+    await env.DB.prepare('UPDATE credentials SET counter = ? WHERE id = ?').bind(res.authenticationInfo.newCounter, cred.id).run();
+    const headers = new Headers({ 'content-type': 'application/json', 'cache-control': 'no-store' });
+    headers.append('set-cookie', await session(env, cred.user_id));
+    headers.append('set-cookie', setCookie('depot_ch', '', 0));
+    return new Response(JSON.stringify({ ok: true }), { headers });
+  }
+
+  if (path === '/api/logout') return json({ ok: true }, 200, { 'set-cookie': setCookie('depot', '', 0) });
+  return null;
+}
+
+/** ISINs that need prices without being held: benchmarks and watchlist entries. */
+async function watched(env: Env): Promise<string[]> {
+  const rows = await env.DB.prepare("SELECT kind, data FROM docs WHERE kind IN ('settings', 'watchlist')").all<{ kind: string; data: string }>();
+  const out = new Set<string>();
+  let custom = false;
+  for (const r of rows.results) {
+    const d = JSON.parse(r.data);
+    if (r.kind === 'settings' && Array.isArray(d.benchmarks)) { custom = true; d.benchmarks.forEach((b: string) => out.add(b)); }
+    if (r.kind === 'watchlist') (d.isins ?? []).forEach((b: string) => out.add(b));
+  }
+  if (!custom) DEFAULT_BENCHMARKS.forEach(b => out.add(b));
+  return [...out];
+}
+
+/** Resolves new instruments and refreshes stale price series within a request budget. */
+async function refresh(env: Env, budget: number, force: boolean): Promise<{ remaining: number; updated: number; processed: number }> {
+  const now = Date.now();
+  const today = new Date(now).toISOString().slice(0, 10);
+  const [usage, instRows, priceRows, bench] = await Promise.all([
+    env.DB.prepare(
+      `SELECT isin, MIN(date) first, MAX(date) last, MAX(name) name,
+        SUM(CASE WHEN type IN ('buy','transfer_in') THEN shares WHEN type IN ('sell','transfer_out') THEN -shares ELSE 0 END) net
+       FROM activities WHERE deleted = 0 AND isin IS NOT NULL GROUP BY isin`,
+    ).all<{ isin: string; first: string; last: string; name: string; net: number }>(),
+    env.DB.prepare('SELECT isin, data, resolved_at FROM instruments').all<{ isin: string; data: string; resolved_at: number }>(),
+    env.DB.prepare('SELECT isin, from_date, updated_at FROM prices').all<{ isin: string; from_date: string; updated_at: number }>(),
+    watched(env),
+  ]);
+  const inst = new Map(instRows.results.map(r => [r.isin, { data: JSON.parse(r.data) as Instrument, at: r.resolved_at }]));
+  const prices = new Map(priceRows.results.map(r => [r.isin, r]));
+  const firstDay = usage.results.reduce((m, u) => (u.first < m ? u.first : m), today).slice(0, 10);
+  const wanted = usage.results.map(u => ({ isin: u.isin, name: u.name, from: u.first.slice(0, 10), to: u.last.slice(0, 10), open: Math.abs(u.net) > 1e-6 }));
+  for (const b of bench) if (!wanted.some(w => w.isin === b)) wanted.push({ isin: b, name: b, from: firstDay, to: today, open: true });
+
+  const shift = (day: string, n: number) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
+  let remaining = 0, updated = 0, processed = 0;
+  const writes: D1PreparedStatement[] = [];
+  for (const w of wanted) {
+    let known = inst.get(w.isin);
+    const from = shift(w.from, -10);
+    const p = prices.get(w.isin);
+    const needResolve = !known || (known.data.v ?? 1) < MASTER_VERSION || (!known.data.priced && now - known.at > 7 * 864e5);
+    const stale = !p || p.from_date > from || (w.open && (force || now - p.updated_at > OPEN_TTL));
+    if (!needResolve && (!known!.data.priced || !stale)) continue;
+    const wantPrices = stale || !known?.data.priced;
+    const cost = (needResolve ? 3 : 0) + 1;
+    if (budget < cost) { remaining++; continue; }
+    budget -= cost;
+    processed++;
+    try {
+      if (needResolve) {
+        const data = await resolveInstrument(w.isin, w.name);
+        known = { data, at: now };
+        writes.push(env.DB.prepare('INSERT OR REPLACE INTO instruments (isin, data, resolved_at) VALUES (?, ?, ?)').bind(w.isin, JSON.stringify(data), now));
+      }
+      if (!known!.data.priced || !wantPrices) continue;
+      let series = await fetchHistory(known!.data, from);
+      if (!w.open) { const end = shift(w.to, 10); series = series.filter(s => s[0] <= end); }
+      writes.push(env.DB.prepare('INSERT OR REPLACE INTO prices (isin, series, from_date, updated_at) VALUES (?, ?, ?, ?)').bind(w.isin, JSON.stringify(series), from, now));
+      updated++;
+    } catch (e) {
+      console.error('refresh failed', w.isin, String(e));
+      // Back off instead of retrying on every page load.
+      if (p) writes.push(env.DB.prepare('UPDATE prices SET updated_at = ? WHERE isin = ?').bind(now - OPEN_TTL + RETRY_TTL, w.isin));
+      else if (known) writes.push(env.DB.prepare('INSERT OR REPLACE INTO prices (isin, series, from_date, updated_at) VALUES (?, ?, ?, ?)').bind(w.isin, '[]', from, now - OPEN_TTL + RETRY_TTL));
+    }
+  }
+  for (let i = 0; i < writes.length; i += 20) await env.DB.batch(writes.slice(i, i + 20));
+  if (updated) await env.DB.prepare("INSERT OR REPLACE INTO kv (key, value) VALUES ('prices_at', ?)").bind(String(now)).run();
+  return { remaining, updated, processed };
+}
+
+const PARQET = 'https://connect.parqet.com';
+
+/** Exchanges the OAuth code and copies the shared Parqet portfolios into this account. The token is not stored. */
+async function importParqet(env: Env, uid: string, clientId: string, code: string, verifier: string, redirectUri: string) {
+  const tokenRes = await fetch(PARQET + '/oauth2/token', {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
+    body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirectUri, client_id: clientId, code_verifier: verifier }),
+  });
+  if (!tokenRes.ok) throw new Error('Parqet hat die Anmeldung abgelehnt (' + tokenRes.status + ').');
+  const token = ((await tokenRes.json()) as { access_token: string }).access_token;
+  const get = async (path: string) => {
+    const res = await fetch(PARQET + path, { headers: { authorization: 'Bearer ' + token, accept: 'application/json' } });
+    if (!res.ok) throw new Error(`Parqet ${path.split('?')[0]}: ${res.status}`);
+    return res.json() as Promise<any>;
+  };
+  const local = (iso: string) => new Date(iso).toLocaleString('sv-SE', { timeZone: 'Europe/Berlin' }).replace(' ', 'T').slice(0, 16);
+  const portfolios: any[] = (await get('/portfolios')).items ?? [];
+  const rows: Activity[] = [];
+  const docs: D1PreparedStatement[] = [];
+  let skipped = 0, requests = 1;
+  for (const pf of portfolios.slice(0, 10)) {
+    const pid = 'pq-' + pf.id;
+    docs.push(env.DB.prepare('INSERT OR REPLACE INTO docs (user_id, kind, id, data, updated_at) VALUES (?, ?, ?, ?, ?)').bind(uid, 'portfolio', pid, JSON.stringify({ name: pf.name }), Date.now()));
+    const names = new Map<string, string>();
+    for (const h of (await get(`/portfolios/${pf.id}/holdings`)).items ?? []) names.set(h.id, h.nickname || h.asset?.name || h.name || '');
+    requests++;
+    let cursor: string | null = null;
+    do {
+      if (++requests > 40) throw new Error('Dieses Parqet-Konto ist zu groß für einen Import in einem Schritt.');
+      const page: any = await get(`/portfolios/${pf.id}/activities?limit=500${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`);
+      for (const p of page.activities ?? []) {
+        const isin = p.asset?.isin ?? (p.asset?.symbol ? 'CRYPTO-' + p.asset.symbol : null);
+        const type = p.type === 'fees_taxes' ? 'tax' : p.type;
+        if (!['buy', 'sell', 'dividend', 'interest', 'transfer_in', 'transfer_out', 'tax'].includes(type) || (!isin && type !== 'interest' && type !== 'tax')) { skipped++; continue; }
+        rows.push({
+          id: 'pq:' + p.id, type, date: local(p.datetime), isin, name: names.get(p.holdingId) || isin || 'Parqet',
+          shares: p.shares ?? 0, price: p.price ?? null, amount: type === 'tax' ? 0 : p.amount ?? 0, fee: p.fee ?? 0,
+          tax: type === 'tax' ? (p.amount ?? 0) + (p.tax ?? 0) : p.tax ?? 0, source: 'manual', portfolio: pid, note: p.description || 'aus Parqet importiert',
+        });
+      }
+      cursor = page.cursor ?? null;
+    } while (cursor);
+  }
+  const have = await env.DB.prepare('SELECT COUNT(*) n FROM activities WHERE user_id = ?').bind(uid).first<{ n: number }>();
+  if ((have?.n ?? 0) + rows.length > MAX_ACTIVITIES) throw new Error(`Mehr als ${MAX_ACTIVITIES} Aktivitäten pro Konto sind nicht möglich.`);
+  let added = 0;
+  for (let i = 0; i < rows.length; i += 400) {
+    const res = await env.DB.prepare(
+      `INSERT OR IGNORE INTO activities (user_id, ${COLS.join(', ')}, deleted, updated_at)
+       SELECT ?3, ${COLS.map(c => `json_extract(value, '$.${c}')`).join(', ')}, 0, ?2 FROM json_each(?1)`,
+    ).bind(JSON.stringify(rows.slice(i, i + 400)), Date.now(), uid).run();
+    added += res.meta.changes ?? 0;
+  }
+  if (docs.length) await env.DB.batch(docs);
+  return { portfolios: portfolios.map(p => p.name), added, known: rows.length - added, skipped };
+}
+
+async function api(req: Request, env: Env, ctx: ExecutionContext, path: string): Promise<Response> {
+  const method = req.method;
+  const signedIn = await auth(req, env);
+  if (method === 'POST' && (path.startsWith('/api/auth/') || path === '/api/logout')) {
+    const res = await authApi(req, env, path, signedIn);
+    if (res) return res;
+  }
+  // The public preview may load the logos of its sample instruments, nothing else.
+  const demoLogo = method === 'GET' && path.startsWith('/api/logo/') && DEMO_ISINS.includes(path.slice(10));
+  if (!signedIn && !demoLogo) return json({ error: 'unauthorized' }, 401);
+  const uid = signedIn ?? '';
+
+  if (path === '/api/state' && method === 'GET') {
+    const [acts, inst, docs, at, me, passkeys] = await Promise.all([
+      env.DB.prepare(`SELECT ${COLS.join(', ')} FROM activities WHERE user_id = ? AND deleted = 0 ORDER BY date`).bind(uid).all<Activity>(),
+      env.DB.prepare('SELECT data FROM instruments').all<{ data: string }>(),
+      env.DB.prepare('SELECT kind, id, data FROM docs WHERE user_id = ?').bind(uid).all<{ kind: string; id: string; data: string }>(),
+      env.DB.prepare("SELECT value FROM kv WHERE key = 'prices_at'").first<{ value: string }>(),
+      env.DB.prepare('SELECT name FROM users WHERE id = ?').bind(uid).first<{ name: string }>(),
+      env.DB.prepare('SELECT COUNT(*) n FROM credentials WHERE user_id = ?').bind(uid).first<{ n: number }>(),
+    ]);
+    const docList = docs.results.map(d => `{"kind":${JSON.stringify(d.kind)},"id":${JSON.stringify(d.id)},"data":${d.data}}`).join(',');
+    const user = JSON.stringify({ name: me?.name ?? 'Depot', passkeys: passkeys?.n ?? 0, owner: uid === OWNER });
+    return json(`{"user":${user},"activities":${JSON.stringify(acts.results)},"instruments":[${inst.results.map(r => r.data).join(',')}],"docs":[${docList}],"defaultBenchmarks":${JSON.stringify(DEFAULT_BENCHMARKS)},"parqetClientId":${JSON.stringify(env.PARQET_CLIENT_ID ?? "")},"pricesAt":${at?.value ?? 0}}`);
+  }
+
+  if (path === '/api/prices' && method === 'GET') {
+    // Only the series this user can need: own holdings, benchmarks and watchlists.
+    const rows = await env.DB.prepare(
+      `SELECT isin, series FROM prices WHERE isin IN (SELECT DISTINCT isin FROM activities WHERE user_id = ?1 AND deleted = 0 AND isin IS NOT NULL)
+        OR isin IN (SELECT value FROM docs, json_each(docs.data, '$.isins') WHERE user_id = ?1 AND kind = 'watchlist')
+        OR isin IN (SELECT value FROM docs, json_each(docs.data, '$.benchmarks') WHERE user_id = ?1 AND kind = 'settings')
+        OR isin IN (SELECT value FROM json_each(?2))`,
+    ).bind(uid, JSON.stringify(DEFAULT_BENCHMARKS)).all<{ isin: string; series: string }>();
+    return json('{' + rows.results.map(r => `${JSON.stringify(r.isin)}:${r.series}`).join(',') + '}');
+  }
+
+  if (path === '/api/refresh' && method === 'POST') {
+    const { force } = (await req.json().catch(() => ({}))) as { force?: boolean };
+    return json(await refresh(env, 40, !!force));
+  }
+
+  if (path === '/api/import' && method === 'POST') {
+    const body = (await req.json()) as { activities?: Activity[]; tombstones?: string[] };
+    const now = Date.now();
+    const rows = body.activities ?? [];
+    const have = await env.DB.prepare('SELECT COUNT(*) n FROM activities WHERE user_id = ?').bind(uid).first<{ n: number }>();
+    if ((have?.n ?? 0) + rows.length > MAX_ACTIVITIES) return json({ error: `Mehr als ${MAX_ACTIVITIES} Aktivitäten pro Konto sind nicht möglich.` }, 413);
+    let added = 0;
+    for (let i = 0; i < rows.length; i += 400) {
+      const res = await env.DB.prepare(
+        `INSERT OR IGNORE INTO activities (user_id, ${COLS.join(', ')}, deleted, updated_at)
+         SELECT ?3, ${COLS.map(c => `json_extract(value, '$.${c}')`).join(', ')}, 0, ?2 FROM json_each(?1) WHERE json_extract(value, '$.id') IS NOT NULL`,
+      ).bind(JSON.stringify(rows.slice(i, i + 400)), now, uid).run();
+      added += res.meta.changes ?? 0;
+    }
+    // Receipts imported before tax details were read get them added, nothing else is touched.
+    const withMeta = rows.filter(r => r.meta).map(r => ({ id: r.id, meta: r.meta }));
+    for (let i = 0; i < withMeta.length; i += 400)
+      await env.DB.prepare(`UPDATE activities SET meta = j.meta FROM (SELECT json_extract(value, '$.id') id, json_extract(value, '$.meta') meta FROM json_each(?1)) j WHERE activities.user_id = ?2 AND activities.id = j.id AND activities.meta IS NULL`)
+        .bind(JSON.stringify(withMeta.slice(i, i + 400)), uid).run();
+    if (body.tombstones?.length)
+      await env.DB.prepare(`INSERT INTO activities (user_id, id, deleted, updated_at) SELECT ?3, value, 1, ?2 FROM json_each(?1) WHERE true ON CONFLICT(user_id, id) DO UPDATE SET deleted = 1`).bind(JSON.stringify(body.tombstones), now, uid).run();
+    return json({ added, skipped: rows.length - added });
+  }
+
+  if (path === '/api/activities' && method === 'PUT') {
+    const a = (await req.json()) as Activity;
+    if (!a.type || !a.date) return json({ error: 'type und date fehlen' }, 400);
+    if (!a.id) { a.id = 'm:' + crypto.randomUUID(); a.source = 'manual'; }
+    await env.DB.prepare(`INSERT OR REPLACE INTO activities (user_id, ${COLS.join(', ')}, deleted, updated_at) VALUES (?, ${COLS.map(() => '?').join(', ')}, 0, ?)`)
+      .bind(uid, ...COLS.map(c => (a as any)[c] ?? null), Date.now()).run();
+    return json(a);
+  }
+
+  if (path === '/api/activities/move' && method === 'POST') {
+    const { ids, portfolio } = (await req.json()) as { ids: string[]; portfolio: string };
+    await env.DB.prepare('UPDATE activities SET portfolio = ?2, updated_at = ?3 WHERE user_id = ?4 AND id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(ids), portfolio, Date.now(), uid).run();
+    return json({ ok: true });
+  }
+
+  const del = path.match(/^\/api\/activities\/(.+)$/);
+  if (del && method === 'DELETE') {
+    // Rows stay as tombstones so a later re-import does not bring them back.
+    await env.DB.prepare('UPDATE activities SET deleted = 1, updated_at = ? WHERE user_id = ? AND id = ?').bind(Date.now(), uid, decodeURIComponent(del[1])).run();
+    return json({ ok: true });
+  }
+
+  const doc = path.match(/^\/api\/docs\/([a-z]+)\/(.+)$/);
+  if (doc && DOC_KINDS.includes(doc[1])) {
+    const id = decodeURIComponent(doc[2]);
+    if (method === 'PUT') {
+      const data = JSON.stringify(await req.json());
+      if (data.length > 100_000) return json({ error: 'zu groß' }, 413);
+      const n = await env.DB.prepare('SELECT COUNT(*) n FROM docs WHERE user_id = ?').bind(uid).first<{ n: number }>();
+      if ((n?.n ?? 0) > 5000) return json({ error: 'zu viele Einträge' }, 413);
+      await env.DB.prepare('INSERT OR REPLACE INTO docs (user_id, kind, id, data, updated_at) VALUES (?, ?, ?, ?, ?)').bind(uid, doc[1], id, data, Date.now()).run();
+      return json({ ok: true });
+    }
+    if (method === 'DELETE') {
+      await env.DB.prepare('DELETE FROM docs WHERE user_id = ? AND kind = ? AND id = ?').bind(uid, doc[1], id).run();
+      return json({ ok: true });
+    }
+  }
+
+  // Logos are fetched server side and kept in D1, so the logo service never sees the visitor or this site.
+  const logo = path.match(/^\/api\/logo\/([A-Z0-9-]{3,20})$/);
+  if (logo && method === 'GET') {
+    const id = logo[1];
+    const hit = await env.DB.prepare('SELECT type, data, updated_at FROM logos WHERE id = ?').bind(id).first<{ type: string; data: ArrayBuffer | number[] | null; updated_at: number }>();
+    let type = hit?.type ?? '', data: ArrayBuffer | null = hit?.data ? (hit.data instanceof ArrayBuffer ? hit.data : new Uint8Array(hit.data).buffer) : null;
+    if (!hit || (!hit.type && Date.now() - hit.updated_at > 30 * 864e5)) {
+      const src = id.startsWith('CRYPTO-') ? `crypto/${id.slice(7)}` : `isin/${id}`;
+      const load = () => fetch(`https://api.elbstream.com/logos/${src}`, { headers: { accept: 'image/*' }, referrerPolicy: 'no-referrer' }).catch(() => null);
+      let res = await load();
+      if (res && res.status !== 404 && !res.ok) { await new Promise(r => setTimeout(r, 400)); res = await load(); }
+      type = res?.ok ? res.headers.get('content-type')?.split(';')[0] ?? '' : '';
+      data = res?.ok && type.startsWith('image/') ? await res.arrayBuffer() : null;
+      if (!data || data.byteLength > 400_000) { type = ''; data = null; }
+      // Only a definite "no such logo" is remembered. Rate limits and outages must not hide a logo for weeks.
+      if (data || res?.status === 404) await env.DB.prepare('INSERT OR REPLACE INTO logos (id, type, data, updated_at) VALUES (?, ?, ?, ?)').bind(id, type, data, Date.now()).run();
+      else return new Response(null, { status: 503, headers: { 'cache-control': 'no-store' } });
+    }
+    if (!data) return new Response(null, { status: 404, headers: { 'cache-control': 'private, max-age=3600' } });
+    return new Response(data, { headers: { 'content-type': type, 'cache-control': 'private, max-age=2592000', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'x-content-type-options': 'nosniff' } });
+  }
+
+  if (path === '/api/holdings' && method === 'GET') {
+    const rows = await env.DB.prepare('SELECT isin, data, updated_at FROM fund_holdings WHERE isin IN (SELECT DISTINCT isin FROM activities WHERE user_id = ? AND deleted = 0)').bind(uid).all<{ isin: string; data: string; updated_at: number }>();
+    return json('{' + rows.results.map(r => `${JSON.stringify(r.isin)}:{"at":${r.updated_at},"rows":${r.data}}`).join(',') + '}');
+  }
+  const fh = path.match(/^\/api\/holdings\/([A-Z0-9]{12})$/);
+  if (fh && method === 'PUT') {
+    // Shared reference data, only the owner's sync script may write it.
+    if (uid !== OWNER) return json({ error: 'forbidden' }, 403);
+    const data = await req.text();
+    if (data.length > 1_900_000 || !Array.isArray(JSON.parse(data))) return json({ error: 'ungültig' }, 400);
+    await env.DB.prepare('INSERT OR REPLACE INTO fund_holdings (isin, data, updated_at) VALUES (?, ?, ?)').bind(fh[1], data, Date.now()).run();
+    return json({ ok: true });
+  }
+
+  if (path === '/api/search' && method === 'GET') {
+    const q = new URL(req.url).searchParams.get('q')?.trim() ?? '';
+    return json(q.length < 2 ? [] : await searchInstruments(q));
+  }
+
+  if (path === '/api/parqet/import' && method === 'POST') {
+    const { code, verifier, redirectUri, clientId } = (await req.json()) as { code: string; verifier: string; redirectUri: string; clientId?: string };
+    // Every account brings the client ID of its own Parqet integration.
+    if (!clientId || !/^[0-9a-f-]{36}$/i.test(clientId)) return json({ error: 'Es fehlt die Client-ID deiner Parqet-Integration.' }, 400);
+    return json(await importParqet(env, uid, clientId, code, verifier, redirectUri));
+  }
+
+  if (path === '/api/portfolios/delete' && method === 'POST') {
+    const { id } = (await req.json()) as { id?: string };
+    if (!id) return json({ error: 'id fehlt' }, 400);
+    await backupCreate(env.DB, uid, 'Vor dem Löschen eines Portfolios', true);
+    // The rows go for good instead of becoming tombstones, so the same documents can be imported again later.
+    const res = await env.DB.batch([
+      env.DB.prepare("DELETE FROM activities WHERE user_id = ? AND COALESCE(portfolio, 'main') = ?").bind(uid, id),
+      env.DB.prepare("DELETE FROM docs WHERE user_id = ? AND kind = 'portfolio' AND id = ?").bind(uid, id),
+    ]);
+    return json({ removed: res[0].meta.changes ?? 0 });
+  }
+
+  if (path.startsWith('/api/backup')) {
+    if (path === '/api/backups' && method === 'GET') return json(await backupList(env.DB, uid));
+    if (path === '/api/backups' && method === 'POST') {
+      const { label } = (await req.json().catch(() => ({}))) as { label?: string };
+      return json(await backupCreate(env.DB, uid, String(label || 'Sicherung')));
+    }
+    // The file download is built fresh, so it also works for accounts too large to store a snapshot.
+    if (path === '/api/backup/export' && method === 'GET') return json(await backupExport(env.DB, uid));
+    if (path === '/api/backup/restore' && method === 'POST') {
+      if (Number(req.headers.get('content-length') ?? 0) > BACKUP_MAX_FILE) return json({ error: 'Die Datei ist zu groß.' }, 413);
+      return json(await backupRestore(env.DB, uid, await req.json().catch(() => null), DOC_KINDS, MAX_ACTIVITIES));
+    }
+    const one = path.match(/^\/api\/backups\/([0-9a-f-]{36})(\/restore)?$/);
+    if (one) {
+      if (method === 'DELETE' && !one[2]) { await backupDelete(env.DB, uid, one[1]); return json({ ok: true }); }
+      const data = await backupGet(env.DB, uid, one[1]);
+      if (!data) return json({ error: 'Diese Sicherung gibt es nicht mehr.' }, 404);
+      if (method === 'GET' && !one[2]) return json(data);
+      if (method === 'POST' && one[2]) return json(await backupRestore(env.DB, uid, JSON.parse(data), DOC_KINDS, MAX_ACTIVITIES));
+    }
+  }
+
+  if (path.startsWith('/api/tr')) {
+    // Unofficial interface and one person's broker login: the owner only.
+    if (uid !== OWNER) return json({ error: 'forbidden' }, 403);
+    if (path === '/api/tr' && method === 'GET') return json(await trStatus(env, uid));
+    if (path === '/api/tr' && method === 'DELETE') { await trForget(env, uid); return json({ ok: true }); }
+    if (method === 'POST') {
+      const body = (await req.json().catch(() => ({}))) as { phone?: string; pin?: string; processId?: string; code?: string };
+      if (path === '/api/tr/login') {
+        if (!/^\+\d[\d\s-]{6,20}$/.test(body.phone ?? '') || !/^\d{4}$/.test(body.pin ?? '')) return json({ error: 'Gib die Handynummer mit Ländervorwahl und die vierstellige PIN an.' }, 400);
+        return json(await trLogin(env, uid, body.phone!, body.pin!));
+      }
+      if (path === '/api/tr/poll') return json(await trPoll(env, uid, String(body.processId ?? ''), body.code));
+      if (path === '/api/tr/preview') {
+        const acts = await env.DB.prepare(`SELECT ${COLS.join(', ')} FROM activities WHERE user_id = ? AND deleted = 0`).bind(uid).all<Activity>();
+        return json(await trPreview(env, uid, acts.results));
+      }
+    }
+  }
+
+  if (path.startsWith('/api/bank')) {
+    const psu = { ip: req.headers.get('cf-connecting-ip') ?? undefined, agent: req.headers.get('user-agent') ?? undefined };
+    // The Enable Banking application only reaches accounts its owner linked, so nobody else gets the feature.
+    if (uid !== OWNER) return json({ error: 'forbidden' }, 403);
+    if (path === '/api/bank' && method === 'GET') return json(await bankState(env, uid));
+    // Cash accounts of brokers whose sync runs as a local script.
+    if (path === '/api/bank/push' && method === 'POST') return json(await bankPush(env, uid, (await req.json()) as PushedAccount));
+    const acc = path.match(/^\/api\/bank\/accounts\/([A-Za-z0-9-]{8,64})$/);
+    if (acc && method === 'DELETE') { await bankRemove(env, uid, acc[1]); return json({ ok: true }); }
+    if (!bankReady(env)) return json({ error: 'Die Bankanbindung ist nicht eingerichtet.' }, 503);
+    if (path === '/api/bank/connect' && method === 'POST') {
+      const { bank } = (await req.json().catch(() => ({}))) as { bank?: string };
+      // The state names the account and expires, so a stranger's redirect cannot attach a bank account here.
+      const body = b64(enc.encode(JSON.stringify({ uid, exp: Date.now() + 20 * 60_000 })));
+      const state = `${body}.${await hmac(env.SESSION_SECRET, 'bank.' + body)}`;
+      return json({ url: await bankConnect(env, String(bank || 'C24').slice(0, 60), state, new URL(req.url).origin + '/bank-callback') });
+    }
+    if (path === '/api/bank/session' && method === 'POST') {
+      const { code, state } = (await req.json()) as { code?: string; state?: string };
+      const [body, sig] = String(state ?? '').split('.');
+      if (!code || !body || !sig || !(await same(sig, await hmac(env.SESSION_SECRET, 'bank.' + body)))) return json({ error: 'Die Antwort der Bank passt nicht zur Anfrage. Bitte erneut verbinden.' }, 400);
+      const st = JSON.parse(new TextDecoder().decode(unb64(body))) as { uid: string; exp: number };
+      if (st.uid !== uid || st.exp < Date.now()) return json({ error: 'Die Anfrage ist abgelaufen. Bitte erneut verbinden.' }, 400);
+      return json(await bankSession(env, uid, code, psu));
+    }
+    if (path === '/api/bank/sync' && method === 'POST') return json(await bankSync(env, uid, psu));
+  }
+
+  if (path === '/api/account/delete' && method === 'POST') {
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM bank_tx WHERE user_id = ?').bind(uid), env.DB.prepare('DELETE FROM bank_accounts WHERE user_id = ?').bind(uid), env.DB.prepare('DELETE FROM backups WHERE user_id = ?').bind(uid), env.DB.prepare('DELETE FROM tr_sessions WHERE user_id = ?').bind(uid),
+      env.DB.prepare('DELETE FROM activities WHERE user_id = ?').bind(uid), env.DB.prepare('DELETE FROM docs WHERE user_id = ?').bind(uid),
+      env.DB.prepare('DELETE FROM credentials WHERE user_id = ?').bind(uid), env.DB.prepare('DELETE FROM users WHERE id = ?').bind(uid),
+    ]);
+    return json({ ok: true }, 200, { 'set-cookie': setCookie('depot', '', 0) });
+  }
+  return json({ error: 'not found' }, 404);
+}
+
+export default {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(req.url);
+    if (url.pathname.startsWith('/api/')) {
+      try {
+        return await api(req, env, ctx, url.pathname);
+      } catch (e) {
+        console.error(e);
+        if (e instanceof BankError) return json({ error: 'Bank: ' + e.message }, 502);
+        if (e instanceof BackupError) return json({ error: e.message }, e.status);
+        if (e instanceof TrError) return json({ error: e.message }, e.status === 401 ? 409 : e.status);
+        return json({ error: e instanceof Error && /Parqet|Aktivitäten/.test(e.message) ? e.message : 'Interner Fehler' }, 500);
+      }
+    }
+    return env.ASSETS.fetch(req);
+  },
+  async scheduled(_c: ScheduledController, env: Env): Promise<void> {
+    await refresh(env, 45, false);
+    await bankSync(env, null).catch(e => console.error('bank cron', String(e)));
+  },
+} satisfies ExportedHandler<Env>;

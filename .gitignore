@@ -1,0 +1,8 @@
+node_modules
+dist
+.wrangler
+.dev.vars
+.password
+.enablebanking.pem
+.tr-probe
+.scalable
