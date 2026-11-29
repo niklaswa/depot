@@ -62,12 +62,13 @@ export type DocKind = 'portfolio' | 'tag' | 'view' | 'watchlist' | 'meta' | 'set
 export interface Doc<T = any> { kind: DocKind; id: string; data: T }
 
 export interface Filter { portfolios?: string[]; types?: string[]; tags?: string[]; isins?: string[] }
-export interface PortfolioDoc { name: string }
+/** `icon` is `brand:<key>` or `glyph:<name>`; without it the icon follows the name. */
+export interface PortfolioDoc { name: string; icon?: string }
 export interface TagDoc { name: string; color: number }
 export interface ViewDoc { name: string; filter: Filter }
 export interface WatchlistDoc { name: string; isins: string[] }
 export interface MetaDoc { tags?: string[]; note?: string }
-export interface SettingsDoc { benchmarks?: string[]; /** Exemption order per year, overriding what the receipts state. */ fsa?: Record<string, number>; /** Planning inputs. */ planAllowance?: number; savingsRate?: number; expectedReturn?: number; /** Client ID of the user's own Parqet integration. */ parqetClientId?: string }
+export interface SettingsDoc { benchmarks?: string[]; /** Exemption order per year, overriding what the receipts state. */ fsa?: Record<string, number>; /** Planning inputs. */ planAllowance?: number; savingsRate?: number; expectedReturn?: number; /** Client ID of the user's own Parqet integration. */ parqetClientId?: string; /** Date of birth, optional; wealth milestones are counted from it. */ birthday?: string }
 export interface SearchHit { isin: string; name: string; type: string; wkn?: string; symbol?: string }
 
 /** Fund constituent as stored: `[isin, name, percent, country, sector]`. */

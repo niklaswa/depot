@@ -166,6 +166,26 @@ for (const pf of portfolios) {
   console.log(`${pf.displayName ?? 'Portfolio'}: ${txs.length} Transaktionen, ${holdings.length} Position(en), Zielportfolio in Depot: ${target}`);
 }
 
+// The overnight account (Tagesgeld) is cash only: it is mirrored as a bank account, nothing of it becomes an activity.
+let overnight: { name: string; balance: number; rows: { id: string; date: string; amount: number; party: string; text: string }[] } | null = null;
+const summary: any = await read('get_overnight_summary').catch(() => null);
+if (summary?.account?.isActive) {
+  const rows: NonNullable<typeof overnight>['rows'] = [];
+  const LABEL: Record<string, string> = { DEPOSIT: 'Einzahlung', WITHDRAWAL: 'Auszahlung', INTEREST: 'Zinsen' };
+  let cursor: string | undefined, pages = 0;
+  do {
+    const page: any = await read('list_overnight_transactions', { savingsAccountId: summary.savingsAccountId, pageSize: 100, ...(cursor ? { cursor } : {}) });
+    for (const t of page.transactions ?? []) {
+      if (t.status !== 'SETTLED' || !Number(t.amount)) continue;
+      // Withdrawals come with a positive amount here, the type carries the direction.
+      const amount = Math.abs(Number(t.amount)) * (t.cashTransactionType === 'WITHDRAWAL' ? -1 : 1);
+      rows.push({ id: 'sco:' + t.id, date: String(t.lastEventAt).slice(0, 10), amount, party: t.description || LABEL[t.cashTransactionType] || 'Buchung', text: LABEL[t.cashTransactionType] ?? t.cashTransactionType ?? '' });
+    }
+    cursor = page.page?.nextCursor ?? undefined;
+  } while (cursor && ++pages < 200);
+  overnight = { name: summary.account.displayName || 'Tagesgeld', balance: Number(summary.summary?.balance ?? 0), rows };
+}
+
 const eur = (v: number) => v.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
 console.log(`\n${fresh.length} neue Buchungen, ${known} schon in Depot vorhanden.`);
 for (const a of fresh) console.log(`  + ${a.date.slice(0, 10)}  ${a.type === 'dividend' ? 'Dividende' : 'Zinsen   '}  ${a.name.padEnd(22)} brutto ${eur(a.amount).padStart(10)}  Steuer ${eur(a.tax).padStart(9)}`);
@@ -184,4 +204,8 @@ if (fresh.length) {
 }
 const pushed = await depot<{ rows: number }>('/bank/push', { uid: 'scalable-verrechnung', bank: 'Scalable Capital', name: 'Verrechnungskonto', balance, transactions: cashRows });
 console.log(`Verrechnungskonto aktualisiert: ${eur(balance)}, ${pushed.rows} Umsätze.`);
+if (overnight) {
+  const r = await depot<{ rows: number }>('/bank/push', { uid: 'scalable-tagesgeld', bank: 'Scalable Capital', name: overnight.name, balance: overnight.balance, transactions: overnight.rows });
+  console.log(`${overnight.name} aktualisiert: ${eur(overnight.balance)}, ${r.rows} Umsätze.`);
+}
 process.exit(0);

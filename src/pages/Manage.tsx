@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { newId, useStore } from '../store';
 import { eur, num, SERIES, TYPE_LABEL } from '../format';
-import { Card, go } from '../ui';
+import { BrandIcon, Card, go, IconPicker } from '../ui';
 import { Top } from '../main';
 import { api } from '../api';
 import { ask, confirmAction, toast } from '../feedback';
@@ -75,6 +75,8 @@ export default function Manage() {
   const [tagName, setTagName] = useState('');
   const [pfName, setPfName] = useState('');
   const [backupKey, setBackupKey] = useState(0);
+  const [iconFor, setIconFor] = useState<string | null>(null);
+  const iconTarget = s.portfolios.find(p => p.id === iconFor);
   const perPortfolio = useMemo(() => {
     const map = new Map<string, { count: number }>();
     for (const a of s.raw.activities) { const k = a.portfolio ?? 'main'; map.set(k, { count: (map.get(k)?.count ?? 0) + 1 }); }
@@ -111,6 +113,7 @@ export default function Manage() {
 
   return (
     <>
+      {iconTarget && <IconPicker name={iconTarget.name} value={iconTarget.icon} onClose={() => setIconFor(null)} onPick={icon => { s.saveDoc('portfolio', iconTarget.id, { name: iconTarget.name, ...(icon ? { icon } : {}) }); setIconFor(null); }} />}
       <Top title="Portfolios & Ansichten" range={false} filter={false} />
       <div className="stack">
         <div className="grid cols-2">
@@ -118,9 +121,9 @@ export default function Manage() {
             <table className="stack-sm">
               <thead><tr><th className="left">Name</th><th>Aktivitäten</th><th /></tr></thead>
               <tbody>{s.portfolios.map(p => <tr key={p.id}>
-                <td className="left"><b style={{ fontWeight: 550 }}>{p.name}</b></td>
+                <td className="left"><div className="icon-name"><button type="button" className="icon-pick" aria-label={`Icon von ${p.name} ändern`} title="Icon ändern" onClick={() => setIconFor(p.id)}><BrandIcon icon={p.icon} name={p.name} /></button><b style={{ fontWeight: 550 }}>{p.name}</b></div></td>
                 <td className="num">{perPortfolio.get(p.id)?.count ?? 0}</td>
-                <td><div className="row-actions"><button className="chip" onClick={() => { s.setFilter({ portfolios: [p.id] }); go('/'); }}>Anzeigen</button><button className="chip" onClick={async () => { const n = await ask('Portfolio umbenennen', 'Name', p.name); if (n) s.saveDoc('portfolio', p.id, { name: n }); }}>Umbenennen</button><button className="chip" onClick={() => removePortfolio(p)}>Löschen</button></div></td>
+                <td><div className="row-actions"><button className="chip" onClick={() => { s.setFilter({ portfolios: [p.id] }); go('/'); }}>Anzeigen</button><button className="chip" onClick={async () => { const n = await ask('Portfolio umbenennen', 'Name', p.name); if (n) s.saveDoc('portfolio', p.id, { name: n, ...(p.icon ? { icon: p.icon } : {}) }); }}>Umbenennen</button><button className="chip" onClick={() => removePortfolio(p)}>Löschen</button></div></td>
               </tr>)}</tbody>
             </table>
             <form style={{ display: 'flex', gap: 8, marginTop: 14 }} onSubmit={e => { e.preventDefault(); if (pfName.trim()) { s.saveDoc('portfolio', newId(), { name: pfName.trim() }); setPfName(''); } }}>

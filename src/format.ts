@@ -28,9 +28,11 @@ const ISO: Record<string, string> = {
   China: 'CN', Taiwan: 'TW', Indien: 'IN', Südkorea: 'KR', 'Korea, Republik': 'KR', Korea: 'KR', Brasilien: 'BR', 'Saudi-Arabien': 'SA', Südafrika: 'ZA', Mexiko: 'MX', Italien: 'IT', Spanien: 'ES', Schweden: 'SE',
   Dänemark: 'DK', Norwegen: 'NO', Finnland: 'FI', Belgien: 'BE', Österreich: 'AT', Irland: 'IE', Portugal: 'PT', Polen: 'PL', Griechenland: 'GR', Türkei: 'TR', Israel: 'IL', Singapur: 'SG', Hongkong: 'HK',
   'Hong Kong': 'HK', Neuseeland: 'NZ', Indonesien: 'ID', Thailand: 'TH', Malaysia: 'MY', Philippinen: 'PH', Vietnam: 'VN', 'Vereinigte Arabische Emirate': 'AE', Katar: 'QA', Kuwait: 'KW', Chile: 'CL', Kolumbien: 'CO',
-  Peru: 'PE', Argentinien: 'AR', Ägypten: 'EG', Ungarn: 'HU', Tschechien: 'CZ', 'Tschechische Republik': 'CZ', Luxemburg: 'LU', Bulgarien: 'BG', Russland: 'RU', Bermuda: 'BM', 'Cayman Inseln': 'KY', Kaimaninseln: 'KY',
-  Jersey: 'JE', Rumänien: 'RO', Island: 'IS', Pakistan: 'PK', Nigeria: 'NG', Marokko: 'MA', Kasachstan: 'KZ', Liechtenstein: 'LI', Zypern: 'CY', Malta: 'MT', Curaçao: 'CW', Panama: 'PA', Macau: 'MO',
+  Peru: 'PE', Argentinien: 'AR', Ägypten: 'EG', Ungarn: 'HU', Tschechien: 'CZ', 'Tschechische Republik': 'CZ', Luxemburg: 'LU', Bulgarien: 'BG', Russland: 'RU', Bermuda: 'BM', 'Cayman Inseln': 'KY', Kaimaninseln: 'KY', 'Kayman Inseln': 'KY',
+  Jersey: 'JE', Rumänien: 'RO', Island: 'IS', Pakistan: 'PK', Nigeria: 'NG', Marokko: 'MA', Kasachstan: 'KZ', Liechtenstein: 'LI', Zypern: 'CY', Malta: 'MT', Curaçao: 'CW', Panama: 'PA', Macau: 'MO', Liberia: 'LR',
 };
+/** ISO code of a German country name, undefined for regions and unknown names. */
+export const isoOf = (name: string): string | undefined => ISO[name];
 const REGION: Record<string, string> = { Europa: '🇪🇺', Euroland: '🇪🇺', Eurozone: '🇪🇺', Krypto: '🪙' };
 
 /** Flag emoji for a German country name, a globe for regions and unknown names. */

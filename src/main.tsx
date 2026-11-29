@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { RANGES, StoreProvider, newId, useStore } from './store';
 import { eur, SERIES, signedPct, tone, TYPE_LABEL, TYPE_ONE } from './format';
-import { Avatar, Modal, Tabs } from './ui';
+import { Avatar, Modal, Tabs, BrandIcon } from './ui';
 import { ask, confirmAction, Feedback, toast } from './feedback';
 import { registerServiceWorker } from './offline';
 import { applyTheme, currentTheme, isCockpit, ThemeFx, THEMES } from './theme';
@@ -14,6 +14,7 @@ import Activities from './pages/Activities';
 import Dividends from './pages/Dividends';
 import Taxes from './pages/Taxes';
 import HoldingPage from './pages/Holding';
+import { BirthdayField } from './milestones';
 import Manage from './pages/Manage';
 import Watchlists from './pages/Watchlists';
 import ImportPage from './pages/Import';
@@ -82,7 +83,7 @@ export function FilterBar() {
             {s.views.length > 0 && <h3>Ansichten</h3>}
             {s.views.map(v => <button key={v.id} className={sameView?.id === v.id ? 'on' : ''} onClick={() => { s.setFilter(v.filter); setOpen(false); }}>{v.name}</button>)}
             <h3>Portfolios</h3>
-            {s.portfolios.map(p => <button key={p.id} className={f.portfolios?.includes(p.id) ? 'on' : ''} onClick={() => toggle('portfolios', p.id)}>{p.name}</button>)}
+            {s.portfolios.map(p => <button key={p.id} className={f.portfolios?.includes(p.id) ? 'on' : ''} onClick={() => toggle('portfolios', p.id)}><BrandIcon icon={p.icon} name={p.name} />{p.name}</button>)}
             <h3>Assetklassen</h3>
             {types.map(t => <button key={t} className={f.types?.includes(t) ? 'on' : ''} onClick={() => toggle('types', t)}>{TYPE_LABEL[t]}</button>)}
             {s.tags.length > 0 && <h3>Tags</h3>}
@@ -90,7 +91,7 @@ export function FilterBar() {
           </div>
         )}
       </div>
-      {f.portfolios?.map(id => <button key={id} className="chip on" onClick={() => toggle('portfolios', id)}>{s.portfolios.find(p => p.id === id)?.name ?? id}<span className="x">✕</span></button>)}
+      {f.portfolios?.map(id => <button key={id} className="chip on" onClick={() => toggle('portfolios', id)}>{(p => <>{p && <BrandIcon icon={p.icon} name={p.name} />}{p?.name ?? id}</>)(s.portfolios.find(p => p.id === id))}<span className="x">✕</span></button>)}
       {f.types?.map(id => <button key={id} className="chip on" onClick={() => toggle('types', id)}>{TYPE_LABEL[id]}<span className="x">✕</span></button>)}
       {f.tags?.map(id => <button key={id} className="chip on" onClick={() => toggle('tags', id)}>{s.tags.find(t => t.id === id)?.name ?? id}<span className="x">✕</span></button>)}
       {f.isins?.length ? <button className="chip on" onClick={() => s.setFilter({ ...f, isins: [] })}>{f.isins.length} Positionen<span className="x">✕</span></button> : null}
@@ -286,6 +287,7 @@ function Account({ row }: { row?: boolean }) {
             <span className="k">Name</span><span>{u.name}</span>
             <span className="k">Passkeys</span><span>{u.passkeys}</span>
           </div>
+          {u.owner && <div className="account-birthday"><span className="k">Geburtsdatum <small>freiwillig, für die Meilensteine unter Bankkonto</small></span><BirthdayField /></div>}
           {msg && <p className="notice" style={{ marginTop: 12 }}>{msg}</p>}
           <div className="form-actions" style={{ flexWrap: 'wrap' }}>
             <button className="btn danger" onClick={async () => { if (await confirmAction('Konto löschen', 'Dein Konto wird mit allen Aktivitäten, Tags und Passkeys endgültig gelöscht. Das lässt sich nicht rückgängig machen.', 'Konto endgültig löschen')) s.deleteAccount(); }}>Konto löschen</button>

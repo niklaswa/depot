@@ -7,6 +7,7 @@ import { day, eur, eur0, flag, MONTHS, pct, SERIES, signed, signedPct, tone, TYP
 import { Avatar, barOption, Card, DataTable, Delta, donutOption, EChart, Legend, LineChart, slices, Stat, Tabs } from '../ui';
 import { Top } from '../main';
 import ClassCompare from './ClassCompare';
+import { WorldMap } from '../worldmap';
 
 type Dim = 'type' | 'holding' | 'region' | 'sector' | 'tag';
 const DIMS: { id: Dim; label: string }[] = [{ id: 'type', label: 'Assetklasse' }, { id: 'holding', label: 'Position' }, { id: 'region', label: 'Region' }, { id: 'sector', label: 'Branche' }, { id: 'tag', label: 'Tag' }];
@@ -37,6 +38,7 @@ export default function Analysis() {
     }
     return [...out].map(([key, value]) => ({ key, value })).sort((x, y) => y.value - x.value);
   }, [open, dim, s.meta, s.tags]);
+  const regions = useMemo(() => breakdown(open, 'region'), [open]);
   const label = (k: string) => (dim === 'type' ? TYPE_LABEL[k] ?? k : k);
 
   // Performance per group: each group is calculated like a portfolio of its own.
@@ -142,6 +144,9 @@ export default function Analysis() {
           <Card title="Anteile">
             <EChart option={donutOption(sl)} height={300} />
             <Legend items={sl.map(x => ({ name: x.name, color: x.color, value: pct(total ? x.value / total : 0) }))} />
+          </Card>
+          <Card title="Weltkarte" className="span-all">
+            <WorldMap items={regions} total={total} />
           </Card>
           {perfChart && perfChart.keys.length > 0 && (
             <Card title={`Performance nach ${DIMS.find(d => d.id === dim)!.label}`} className="span-all">

@@ -4,6 +4,7 @@ import * as echarts from 'echarts';
 import { arrow, day, eur, MONTHS, OTHER, pct, SERIES, signed, signedPct, tone } from './format';
 import { api } from './api';
 import type { SearchHit } from '../shared/types';
+import { BRANDS, brandOf, isBrand, type BrandKey } from '../shared/brands';
 
 import { isCockpit, T } from './theme';
 import { Glyph, glyphFor, type GlyphName, type Tint } from './icons';
@@ -50,10 +51,12 @@ const tip = () => ({
 const row = (color: string, name: string, value: string) =>
   `<div style="display:flex;gap:16px;justify-content:space-between;align-items:center"><span><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${color};margin-right:6px"></i>${name}</span><b style="font-variant-numeric:tabular-nums">${value}</b></div>`;
 
-export interface LineSeries { name: string; data: (number | null)[]; color: string; area?: boolean; dashed?: boolean }
+export interface LineSeries { name: string; data: (number | null)[]; color: string; area?: boolean; dashed?: boolean; /** Series with the same key are drawn on top of each other. */ stack?: string }
+export type TipRow = { color: string; name: string; value: string };
 
 /** Time series with a shared crosshair. `kind` picks the value formatting. */
-export function lineOption(days: string[], series: LineSeries[], kind: 'eur' | 'pct', marks?: { day: string; value: number; label: string; color: string }[]): echarts.EChartsOption {
+export function lineOption(days: string[], series: LineSeries[], kind: 'eur' | 'pct', marks?: { day: string; value: number; label: string; color: string }[], tipRows?: (index: number) => TipRow[]): echarts.EChartsOption {
+  const stacked = series.some(s => s.stack);
   const fmt = kind === 'eur' ? eur : signedPct;
   // Label density follows the time span, not the number of points (forecasts are monthly).
   const span = days.length > 1 ? (Date.parse(days[days.length - 1]) - Date.parse(days[0])) / 864e5 : 0;
@@ -63,7 +66,7 @@ export function lineOption(days: string[], series: LineSeries[], kind: 'eur' | '
     grid: { left: 8, right: 20, top: series.length <= 2 ? 26 : 16, bottom: 4, containLabel: true },
     tooltip: {
       ...tip(), trigger: 'axis', axisPointer: { type: 'line', lineStyle: { color: INK.muted, width: 1 } },
-      formatter: (ps: any) => `<div style="color:${INK.soft};margin-bottom:4px">${day(ps[0].axisValue)}</div>` + ps.filter((p: any) => p.value != null).map((p: any) => row(p.color, p.seriesName, fmt(p.value))).join(''),
+      formatter: (ps: any) => `<div style="color:${INK.soft};margin-bottom:4px">${day(ps[0].axisValue)}</div>` + (tipRows ? tipRows(ps[0].dataIndex).map(r => row(r.color, r.name, r.value)) : ps.filter((p: any) => p.value != null).map((p: any) => row(p.color, p.seriesName, fmt(p.value)))).join(''),
     },
     xAxis: {
       type: 'category', data: days, boundaryGap: false, axisLine: { lineStyle: { color: INK.grid } }, axisTick: { show: false },
@@ -74,11 +77,11 @@ export function lineOption(days: string[], series: LineSeries[], kind: 'eur' | '
         formatter: (v: string) => (span > 800 ? v.slice(0, 4) : span > 70 ? MONTHS[+v.slice(5, 7) - 1] + (v.slice(5, 7) === '01' ? ' ' + v.slice(2, 4) : '') : v.slice(8, 10) + '.' + v.slice(5, 7) + '.'),
       },
     },
-    yAxis: { type: 'value', scale: kind === 'eur', position: 'left', splitLine: { lineStyle: { color: INK.grid } }, axisLabel: { color: INK.muted, fontSize: 11, formatter: axisFmt } },
+    yAxis: { type: 'value', scale: kind === 'eur' && !stacked, min: stacked ? (v: { min: number; max: number }) => (v.min >= -0.02 * v.max ? 0 : null) as any : undefined, position: 'left', splitLine: { lineStyle: { color: INK.grid } }, axisLabel: { color: INK.muted, fontSize: 11, formatter: axisFmt } },
     series: series.map((s, i) => ({
-      name: s.name, type: 'line', data: s.data, showSymbol: false, connectNulls: true,
+      name: s.name, type: 'line', data: s.data, showSymbol: false, connectNulls: true, stack: s.stack,
       lineStyle: { width: 2, color: s.color, type: s.dashed ? 'dashed' : 'solid' }, itemStyle: { color: s.color },
-      areaStyle: s.area ? { color: s.color, opacity: 0.1 } : undefined,
+      areaStyle: s.area ? { color: s.color, opacity: s.stack ? 0.22 : 0.1 } : undefined,
       // The last value sits inside the plot, above the end of its line (below it for the second series), so the chart keeps the full width.
       endLabel: series.length <= 2 ? { show: true, formatter: (p: any) => fmt(p.value), color: INK.text, fontSize: 11, distance: 0, align: 'right', verticalAlign: i === 0 ? 'bottom' : 'top', offset: [0, i === 0 ? -7 : 7], backgroundColor: INK.tip, borderColor: INK.tipLine, borderWidth: 1, borderRadius: 6, padding: [3, 7] } : undefined,
       emphasis: { disabled: true },
@@ -97,10 +100,10 @@ export interface Measure { label: string; value: string; tone?: string }
  * Time series chart. Dragging across it marks a span and shows how each series moved between the two dates.
  * `measure` replaces the default readout, it receives the indices of the span within `days`.
  */
-export function LineChart({ title, days, series, kind, marks, height = 300, measure }: { title?: string; days: string[]; series: LineSeries[]; kind: 'eur' | 'pct'; marks?: { day: string; value: number; label: string; color: string }[]; height?: number; measure?: (from: number, to: number) => Measure[] }) {
+export function LineChart({ title, days, series, kind, marks, height = 300, measure, tipRows }: { title?: string; days: string[]; series: LineSeries[]; kind: 'eur' | 'pct'; marks?: { day: string; value: number; label: string; color: string }[]; height?: number; measure?: (from: number, to: number) => Measure[]; /** Replaces the tooltip rows, it receives the index of the day within `days`. */ tipRows?: (index: number) => TipRow[] }) {
   const [sel, setSel] = useState<[number, number] | null>(null);
   const [full, setFull] = useState(false);
-  const option = useMemo(() => lineOption(days, series, kind, marks), [days, series, kind, marks]);
+  const option = useMemo(() => lineOption(days, series, kind, marks, tipRows), [days, series, kind, marks, tipRows]);
   const count = useRef(days.length);
   count.current = days.length;
   const charts = useRef(new Set<echarts.ECharts>());
@@ -265,7 +268,7 @@ export const Card = ({ title, action, children, className = '', icon, tint }: { 
   );
 };
 
-export const Tabs = <T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: readonly T[] | { id: T; label: string }[] }) => (
+export const Tabs = <T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: readonly T[] | { id: T; label: ReactNode }[] }) => (
   <div className="tabs" role="tablist">
     {(options as any[]).map(o => {
       const id = typeof o === 'string' ? o : o.id, label = typeof o === 'string' ? o : o.label;
@@ -387,3 +390,33 @@ export function DataTable<T>({ rows, columns, rowKey, onRow, initialSort, initia
 }
 
 export const go = (path: string) => { location.hash = path; };
+
+/** Icon of a portfolio or bank account: the chosen one, else the brand its name mentions, else a neutral glyph. */
+export function BrandIcon({ icon, name, fallback = 'folder' }: { icon?: string; name: string; fallback?: GlyphName }) {
+  const [failed, setFailed] = useState(false);
+  const brand = icon?.startsWith('brand:') ? icon.slice(6) : icon ? null : brandOf(name);
+  const glyph = icon?.startsWith('glyph:') && icon.slice(6) in ICON_GLYPHS ? (icon.slice(6) as GlyphName) : fallback;
+  if (brand && isBrand(brand) && !failed) return <img className="brand-icon" src={`/api/brand/${brand}`} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />;
+  return <span className="brand-icon plain" aria-hidden><Glyph name={glyph} /></span>;
+}
+
+/** Neutral icons offered next to the brands. */
+export const ICON_GLYPHS: Partial<Record<GlyphName, string>> = { folder: 'Ordner', wallet: 'Geldbörse', trend: 'Kurs', pie: 'Anteile', coin: 'Münze', star: 'Stern', flag: 'Flagge', tag: 'Etikett', bars: 'Balken', calendar: 'Kalender' };
+
+/** Lets the owner pick the icon of a portfolio. `undefined` means "follow the name". */
+export function IconPicker({ name, value, onPick, onClose }: { name: string; value?: string; onPick: (icon: string | undefined) => void; onClose: () => void }) {
+  const option = (icon: string | undefined, label: string) => (
+    <button key={icon ?? 'auto'} type="button" className={'icon-option' + (value === icon ? ' on' : '')} onClick={() => onPick(icon)}>
+      <BrandIcon icon={icon} name={icon ? '' : name} /><span>{label}</span>
+    </button>
+  );
+  return (
+    <Modal title="Icon wählen" onClose={onClose}>
+      <div className="icon-grid">{option(undefined, 'Automatisch')}</div>
+      <h3 className="icon-head">Banken und Broker</h3>
+      <div className="icon-grid">{(Object.keys(BRANDS) as BrandKey[]).map(k => option('brand:' + k, BRANDS[k].name))}</div>
+      <h3 className="icon-head">Symbole</h3>
+      <div className="icon-grid">{(Object.keys(ICON_GLYPHS) as GlyphName[]).map(g => option('glyph:' + g, ICON_GLYPHS[g]!))}</div>
+    </Modal>
+  );
+}

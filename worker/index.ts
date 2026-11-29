@@ -1,6 +1,7 @@
 import type { Activity, Instrument } from '../shared/types';
 import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse } from '@simplewebauthn/server';
 import { DEMO_ISINS } from '../shared/demo';
+import { BRANDS, isBrand } from '../shared/brands';
 import { fetchHistory, MASTER_VERSION, resolveInstrument, searchInstruments } from '../shared/provider';
 import { BACKUP_MAX_FILE, backupCreate, backupDelete, backupExport, BackupError, backupGet, backupList, backupRestore } from './backup';
 import { TrError, trForget, trLogin, trPoll, trPreview, trStatus } from './tr';
@@ -396,6 +397,23 @@ async function api(req: Request, env: Env, ctx: ExecutionContext, path: string):
     }
     if (!data) return new Response(null, { status: 404, headers: { 'cache-control': 'private, max-age=3600' } });
     return new Response(data, { headers: { 'content-type': type, 'cache-control': 'private, max-age=2592000', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'x-content-type-options': 'nosniff' } });
+  }
+
+  // Icons of banks and brokers, fetched server side like the instrument logos and kept in the same table.
+  const brand = path.match(/^\/api\/brand\/([a-z0-9]{2,20})$/);
+  if (brand && method === 'GET') {
+    if (!isBrand(brand[1])) return new Response(null, { status: 404 });
+    const id = 'BRAND-' + brand[1];
+    const hit = await env.DB.prepare('SELECT type, data FROM logos WHERE id = ?').bind(id).first<{ type: string; data: ArrayBuffer | number[] | null }>();
+    let type = hit?.type ?? '', data: ArrayBuffer | null = hit?.data ? (hit.data instanceof ArrayBuffer ? hit.data : new Uint8Array(hit.data).buffer) : null;
+    if (!data) {
+      const res = await fetch(`https://www.google.com/s2/favicons?domain=${BRANDS[brand[1]].domain}&sz=128`, { headers: { accept: 'image/*' }, referrerPolicy: 'no-referrer' }).catch(() => null);
+      type = res?.ok ? res.headers.get('content-type')?.split(';')[0] ?? '' : '';
+      data = res?.ok && /^image\/(png|jpeg|webp)$/.test(type) ? await res.arrayBuffer() : null;
+      if (!data || data.byteLength > 200_000) return new Response(null, { status: 503, headers: { 'cache-control': 'no-store' } });
+      await env.DB.prepare('INSERT OR REPLACE INTO logos (id, type, data, updated_at) VALUES (?, ?, ?, ?)').bind(id, type, data, Date.now()).run();
+    }
+    return new Response(data, { headers: { 'content-type': type, 'cache-control': 'private, max-age=2592000', 'content-security-policy': "default-src 'none'", 'x-content-type-options': 'nosniff' } });
   }
 
   if (path === '/api/holdings' && method === 'GET') {

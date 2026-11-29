@@ -46,7 +46,7 @@ self.addEventListener('fetch', event => {
   }
 
   // Hashed build files never change, logos rarely do: serve from the cache, fill it on first use.
-  const logo = url.pathname.startsWith('/api/logo/');
+  const logo = url.pathname.startsWith('/api/logo/') || url.pathname.startsWith('/api/brand/');
   if (url.pathname.startsWith('/assets/') || logo || /\.(png|webmanifest)$/.test(url.pathname)) {
     const name = logo ? LOGOS : SHELL;
     event.respondWith(

@@ -163,7 +163,7 @@ export async function bankSync(env: BankEnv, uid: string | null, psu?: Psu): Pro
 export async function bankState(env: BankEnv, uid: string) {
   const [accounts, tx] = await Promise.all([
     env.DB.prepare('SELECT uid, bank, name, iban, currency, balance, balance_at, valid_until, synced_at, status FROM bank_accounts WHERE user_id = ? ORDER BY created_at').bind(uid).all(),
-    env.DB.prepare('SELECT id, account, date, amount, currency, party, text, pending FROM bank_tx WHERE user_id = ? ORDER BY date DESC, id LIMIT 5000').bind(uid).all(),
+    env.DB.prepare('SELECT id, account, date, amount, currency, party, text, pending FROM bank_tx WHERE user_id = ? ORDER BY date DESC, id LIMIT 30000').bind(uid).all(),
   ]);
   return { configured: bankReady(env), accounts: accounts.results, transactions: tx.results };
 }
@@ -181,9 +181,9 @@ export async function bankRemove(env: BankEnv, uid: string, account: string) {
   if (row.session_id !== 'tr' && row.session_id !== 'push' && !left?.n && bankReady(env)) await call(env, await token(env), `/sessions/${row.session_id}`, { method: 'DELETE' }).catch(() => undefined);
 }
 
-export interface PushedAccount { uid: string; bank: string; name: string; balance: number; transactions: { id: string; date: string; amount: number; party: string; text: string }[] }
+export interface PushedAccount { uid: string; bank: string; name: string; iban?: string; balance: number; transactions: { id: string; date: string; amount: number; party: string; text: string }[] }
 
-/** Stores a cash account that a local sync script read elsewhere. Its rows are replaced as a whole on each push. */
+/** Stores a cash account that a local sync script or a CSV import read elsewhere. Its rows are replaced as a whole on each push. */
 export async function bankPush(env: BankEnv, uid: string, acc: PushedAccount) {
   if (!/^[a-z0-9-]{8,40}$/.test(acc.uid) || !Number.isFinite(acc.balance) || !Array.isArray(acc.transactions) || acc.transactions.length > 20_000) throw new BankError('Ungültiges Konto.', 400);
   const rows = acc.transactions.filter(t => t && typeof t.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.date) && Number.isFinite(t.amount))
@@ -191,9 +191,9 @@ export async function bankPush(env: BankEnv, uid: string, acc: PushedAccount) {
   const now = Date.now();
   const stmts: D1PreparedStatement[] = [
     env.DB.prepare(
-      `INSERT INTO bank_accounts (user_id, uid, session_id, bank, name, iban, currency, balance, balance_at, valid_until, synced_at, status, created_at) VALUES (?1, ?2, 'push', ?3, ?4, '', 'EUR', ?5, ?6, 4102444800000, ?6, 'ok', ?6)
-       ON CONFLICT(user_id, uid) DO UPDATE SET bank = excluded.bank, name = excluded.name, balance = excluded.balance, balance_at = excluded.balance_at, synced_at = excluded.synced_at, status = 'ok'`,
-    ).bind(uid, acc.uid, String(acc.bank).slice(0, 60), String(acc.name).slice(0, 60), acc.balance, now),
+      `INSERT INTO bank_accounts (user_id, uid, session_id, bank, name, iban, currency, balance, balance_at, valid_until, synced_at, status, created_at) VALUES (?1, ?2, 'push', ?3, ?4, ?7, 'EUR', ?5, ?6, 4102444800000, ?6, 'ok', ?6)
+       ON CONFLICT(user_id, uid) DO UPDATE SET bank = excluded.bank, name = excluded.name, iban = excluded.iban, balance = excluded.balance, balance_at = excluded.balance_at, synced_at = excluded.synced_at, status = 'ok'`,
+    ).bind(uid, acc.uid, String(acc.bank).slice(0, 60), String(acc.name).slice(0, 60), acc.balance, now, /^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(acc.iban ?? '') ? acc.iban : ''),
     env.DB.prepare('DELETE FROM bank_tx WHERE user_id = ? AND account = ?').bind(uid, acc.uid),
   ];
   for (let i = 0; i < rows.length; i += 300)
