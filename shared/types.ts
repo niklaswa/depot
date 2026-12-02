@@ -48,7 +48,7 @@ export interface Instrument {
   dividends?: { label: string; dps: number; ex?: string }[];
   /** Share multiplier events, `[date, ratio]`. */
   splits?: [string, number][];
-  provider?: { entityType: string; entityValue: string; idNotation?: number; market?: string };
+  provider?: { entityType: string; entityValue: string; idNotation?: number; market?: string; alt?: number[] };
   /** False when no price source knows the instrument. */
   priced?: boolean;
 }

@@ -2,7 +2,7 @@ import type { Activity, Instrument } from '../shared/types';
 import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse } from '@simplewebauthn/server';
 import { DEMO_ISINS } from '../shared/demo';
 import { BRANDS, isBrand } from '../shared/brands';
-import { fetchHistory, MASTER_VERSION, resolveInstrument, searchInstruments } from '../shared/provider';
+import { fetchHistory, fetchQuote, MASTER_VERSION, resolveInstrument, searchInstruments } from '../shared/provider';
 import { BACKUP_MAX_FILE, backupCreate, backupDelete, backupExport, BackupError, backupGet, backupList, backupRestore } from './backup';
 import { TrError, trForget, trLogin, trPoll, trPreview, trStatus } from './tr';
 import { bankConnect, BankError, bankPush, bankReady, bankRemove, bankSession, bankState, bankSync, type PushedAccount } from './bank';
@@ -26,7 +26,10 @@ const SESSION_DAYS = 90;
 const OWNER = 'owner';
 const MAX_USERS = 500;
 const MAX_ACTIVITIES = 30_000;
-const OPEN_TTL = 15 * 60_000;
+// Daily closes change once a day, the running day comes from the quotes.
+const OPEN_TTL = 6 * 3600_000;
+const QUOTE_TTL = 10 * 60_000;
+const HISTORY_SHARE = 8;
 const RETRY_TTL = 60 * 60_000;
 
 const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -157,11 +160,20 @@ async function watched(env: Env): Promise<string[]> {
   return [...out];
 }
 
-/** Resolves new instruments and refreshes stale price series within a request budget. */
+/** Latest quote per ISIN: trading day, price and the time it was fetched. */
+type Quotes = Record<string, [string, number, number]>;
+
+/** Appends the latest quote to a stored series when it is newer than the last daily close. */
+function withQuote(series: string, q: [string, number, number] | undefined): string {
+  const last = series.match(/\["(\d{4}-\d{2}-\d{2})",[^\]]*\]\]$/)?.[1];
+  return q && last && q[0] > last ? `${series.slice(0, -1)},["${q[0]}",${q[1]}]]` : series;
+}
+
+/** Resolves new instruments and refreshes quotes and stale price series within a request budget. */
 async function refresh(env: Env, budget: number, force: boolean): Promise<{ remaining: number; updated: number; processed: number }> {
   const now = Date.now();
   const today = new Date(now).toISOString().slice(0, 10);
-  const [usage, instRows, priceRows, bench] = await Promise.all([
+  const [usage, instRows, priceRows, bench, quoteRow] = await Promise.all([
     env.DB.prepare(
       `SELECT isin, MIN(date) first, MAX(date) last, MAX(name) name,
         SUM(CASE WHEN type IN ('buy','transfer_in') THEN shares WHEN type IN ('sell','transfer_out') THEN -shares ELSE 0 END) net
@@ -170,6 +182,7 @@ async function refresh(env: Env, budget: number, force: boolean): Promise<{ rema
     env.DB.prepare('SELECT isin, data, resolved_at FROM instruments').all<{ isin: string; data: string; resolved_at: number }>(),
     env.DB.prepare('SELECT isin, from_date, updated_at FROM prices').all<{ isin: string; from_date: string; updated_at: number }>(),
     watched(env),
+    env.DB.prepare("SELECT value FROM kv WHERE key = 'quotes'").first<{ value: string }>(),
   ]);
   const inst = new Map(instRows.results.map(r => [r.isin, { data: JSON.parse(r.data) as Instrument, at: r.resolved_at }]));
   const prices = new Map(priceRows.results.map(r => [r.isin, r]));
@@ -180,14 +193,46 @@ async function refresh(env: Env, budget: number, force: boolean): Promise<{ rema
   const shift = (day: string, n: number) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
   let remaining = 0, updated = 0, processed = 0;
   const writes: D1PreparedStatement[] = [];
+
+  // Latest quotes first: they are cheap and carry the running day, which the daily closes lack until the next morning.
+  const oldQuotes: Quotes = quoteRow ? JSON.parse(quoteRow.value) : {};
+  const quotes: Quotes = {};
+  let due: { isin: string; data: Instrument; at: number }[] = [];
+  for (const w of wanted) {
+    const known = inst.get(w.isin), q = oldQuotes[w.isin];
+    if (!w.open || !known?.data.priced) continue;
+    if (q) quotes[w.isin] = q;
+    if (force || !q || now - q[2] >= QUOTE_TTL) due.push({ isin: w.isin, data: known.data, at: q?.[2] ?? 0 });
+  }
+  // Oldest first, and a share of the budget stays with master data and daily closes.
+  const room = Math.max(0, budget - HISTORY_SHARE);
+  remaining += Math.max(0, due.length - room);
+  due = due.sort((a, b) => a.at - b.at).slice(0, room);
+  budget -= due.length;
+  for (let i = 0; i < due.length; i += 8) {
+    await Promise.all(due.slice(i, i + 8).map(async d => {
+      const old = quotes[d.isin];
+      try {
+        const q = await fetchQuote(d.data);
+        if (q) { if (!old || old[0] !== q[0] || old[1] !== q[1]) updated++; quotes[d.isin] = [q[0], q[1], now]; }
+        else if (old) old[2] = now;
+      } catch (e) {
+        console.error('quote failed', d.isin, String(e));
+        if (old) old[2] = now;
+      }
+    }));
+  }
+  processed += due.length;
+  if (due.length) await env.DB.prepare("INSERT OR REPLACE INTO kv (key, value) VALUES ('quotes', ?)").bind(JSON.stringify(quotes)).run();
+
   for (const w of wanted) {
     let known = inst.get(w.isin);
     const from = shift(w.from, -10);
     const p = prices.get(w.isin);
     const needResolve = !known || (known.data.v ?? 1) < MASTER_VERSION || (!known.data.priced && now - known.at > 7 * 864e5);
-    const stale = !p || p.from_date > from || (w.open && (force || now - p.updated_at > OPEN_TTL));
+    const stale = !p || p.from_date > from || (w.open && now - p.updated_at > OPEN_TTL);
     if (!needResolve && (!known!.data.priced || !stale)) continue;
-    const wantPrices = stale || !known?.data.priced;
+    const wantPrices = stale || needResolve;
     const cost = (needResolve ? 3 : 0) + 1;
     if (budget < cost) { remaining++; continue; }
     budget -= cost;
@@ -306,7 +351,8 @@ async function api(req: Request, env: Env, ctx: ExecutionContext, path: string):
         OR isin IN (SELECT value FROM docs, json_each(docs.data, '$.benchmarks') WHERE user_id = ?1 AND kind = 'settings')
         OR isin IN (SELECT value FROM json_each(?2))`,
     ).bind(uid, JSON.stringify(DEFAULT_BENCHMARKS)).all<{ isin: string; series: string }>();
-    return json('{' + rows.results.map(r => `${JSON.stringify(r.isin)}:${r.series}`).join(',') + '}');
+    const quotes: Quotes = JSON.parse((await env.DB.prepare("SELECT value FROM kv WHERE key = 'quotes'").first<{ value: string }>())?.value ?? '{}');
+    return json('{' + rows.results.map(r => `${JSON.stringify(r.isin)}:${withQuote(r.series, quotes[r.isin])}`).join(',') + '}');
   }
 
   if (path === '/api/refresh' && method === 'POST') {
@@ -551,7 +597,8 @@ export default {
     return env.ASSETS.fetch(req);
   },
   async scheduled(_c: ScheduledController, env: Env): Promise<void> {
-    await refresh(env, 45, false);
+    // Leaves room for the bank sync within the subrequest limit of one run.
+    await refresh(env, 40, false);
     await bankSync(env, null).catch(e => console.error('bank cron', String(e)));
   },
 } satisfies ExportedHandler<Env>;

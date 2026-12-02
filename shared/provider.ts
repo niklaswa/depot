@@ -4,7 +4,9 @@ import type { Instrument, PriceSeries, SearchHit } from './types.ts';
 const API = 'https://api.onvista.de/api/v1';
 const HEADERS = { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36', Accept: 'application/json' };
 const EUR_MARKETS = ['GAT', 'TRO', 'GER', 'LSX', 'STU', 'FRA', 'QUO', 'MUN', 'HAM', 'DUS'];
-export const MASTER_VERSION = 4;
+export const MASTER_VERSION = 5;
+// Listings with the longest price history first, to fill what the pinned one lacks.
+const DEEP_MARKETS = ['GER', 'FRA', 'STU', 'TRO', 'LSX', 'MUN', 'DUS'];
 const SNAPSHOT: Record<string, string> = { STOCK: 'stocks', FUND: 'funds', DERIVATIVE: 'derivatives', BOND: 'bonds' };
 
 async function get(path: string): Promise<any> {
@@ -43,6 +45,8 @@ export async function resolveInstrument(isin: string, fallbackName: string): Pro
     const eur = quotes.filter(q => q.isoCurrency === 'EUR');
     const best = EUR_MARKETS.map(c => eur.find(q => q.market?.codeExchange === c)).find(Boolean) ?? eur[0];
     if (best) inst.provider!.idNotation = best.market.idNotation, inst.provider!.market = best.market.name;
+    const alt = DEEP_MARKETS.map(c => eur.find(q => q.market?.codeExchange === c)?.market.idNotation).filter(n => n && n !== best?.market.idNotation);
+    if (best && alt.length) inst.provider!.alt = alt;
     if (snap.company) {
       inst.currency = snap.quote?.isoCurrency ?? quotes[0]?.isoCurrency;
       inst.country = snap.company.nameCountry;
@@ -76,11 +80,8 @@ export async function resolveInstrument(isin: string, fallbackName: string): Pro
   return inst;
 }
 
-/** Daily closes from `from` until today. One request. */
-export async function fetchHistory(inst: Instrument, from: string): Promise<PriceSeries> {
-  const p = inst.provider;
-  if (!p) return [];
-  const notation = p.idNotation ? `&idNotation=${p.idNotation}` : '';
+async function history(p: NonNullable<Instrument['provider']>, from: string, idNotation?: number): Promise<PriceSeries> {
+  const notation = idNotation ? `&idNotation=${idNotation}` : '';
   const data = await get(`/instruments/${p.entityType}/${p.entityValue}/eod_history?range=Y10&startDate=${from}${notation}`);
   const out: PriceSeries = [];
   if (data.isoCurrency && data.isoCurrency !== 'EUR' && !['INDEX'].includes(p.entityType)) return out;
@@ -91,6 +92,32 @@ export async function fetchHistory(inst: Instrument, from: string): Promise<Pric
     if (out.length && out[out.length - 1][0] === day) out[out.length - 1][1] = c[i]; else out.push([day, c[i]]);
   }
   return out;
+}
+
+/** Daily closes from `from` until today. One request, up to two more when the pinned listing is younger than the holding. */
+export async function fetchHistory(inst: Instrument, from: string): Promise<PriceSeries> {
+  const p = inst.provider;
+  if (!p) return [];
+  let out = await history(p, from, p.idNotation);
+  const late = (s: PriceSeries) => !s.length || Date.parse(s[0][0]) - Date.parse(from) > 30 * 864e5;
+  for (const alt of late(out) ? (p.alt ?? []).slice(0, 2) : []) {
+    const older = await history(p, from, alt).catch(() => [] as PriceSeries);
+    const first = out[0]?.[0];
+    const head = first ? older.filter(e => e[0] < first) : older;
+    if (head.length) out = [...head, ...out];
+    if (!late(out)) break;
+  }
+  return out;
+}
+
+/** Latest price of the pinned EUR listing with its trading day in German time. One request. */
+export async function fetchQuote(inst: Instrument): Promise<[string, number] | null> {
+  const p = inst.provider;
+  if (!p) return null;
+  const q = await get(p.idNotation ? `/notations/${p.idNotation}/quote` : `/instruments/${p.entityType}/${p.entityValue}/quote`);
+  if (!(q.last > 0) || !q.datetimeLast) return null;
+  if (q.isoCurrency && q.isoCurrency !== 'EUR' && p.entityType !== 'INDEX') return null;
+  return [new Date(q.datetimeLast).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' }), q.last];
 }
 
 const kind = (x: any) => (x.entityType === 'STOCK' ? 'Aktie' : x.entityType === 'FUND' ? (x.entitySubType === 'ETF' ? 'ETF' : 'Fonds') : x.entityType === 'INDEX' ? 'Index' : x.entityType === 'DERIVATIVE' ? 'Derivat' : x.entityType === 'CRYPTO' ? 'Krypto' : x.entityType === 'BOND' ? 'Anleihe' : 'Sonstiges');
