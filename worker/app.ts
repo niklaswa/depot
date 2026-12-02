@@ -1,0 +1,162 @@
+import type { Activity, Instrument, PriceSeries } from '../shared/types';
+import { breakdown, buildModel, holdingTwr, rangeStats, type Model } from '../shared/calc';
+
+// Endpoints of the native app: figures arrive computed, so the app needs no copy of the calculation.
+
+interface AppEnv { DB: D1Database }
+
+const ACT_COLS = 'id, type, date, isin, name, shares, price, amount, fee, tax, portfolio';
+const r2 = (v: number) => (Number.isFinite(v) ? Math.round(v * 100) / 100 : 0);
+const r4 = (v: number) => (Number.isFinite(v) ? Math.round(v * 1e4) / 1e4 : 0);
+const berlinDay = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+const sha = async (s: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
+
+async function load(env: AppEnv, uid: string, prices: Record<string, PriceSeries>): Promise<{ m: Model; acts: Activity[]; instruments: Instrument[] }> {
+  const [acts, inst] = await Promise.all([
+    env.DB.prepare(`SELECT ${ACT_COLS} FROM activities WHERE user_id = ? AND deleted = 0 ORDER BY date`).bind(uid).all<Activity>(),
+    env.DB.prepare('SELECT data FROM instruments').all<{ data: string }>(),
+  ]);
+  const instruments = inst.results.map(r => JSON.parse(r.data) as Instrument);
+  return { m: buildModel({ activities: acts.results, instruments, prices, today: berlinDay() }), acts: acts.results, instruments };
+}
+
+const actOut = (a: Activity) => ({ id: a.id, type: a.type, date: a.date, isin: a.isin, name: a.name, shares: a.shares, price: a.price, amount: r2(a.amount), fee: r2(a.fee), tax: r2(a.tax) });
+
+/** Everything the start screens show, in one response. */
+export async function appOverview(env: AppEnv, uid: string, owner: boolean, prices: Record<string, PriceSeries>) {
+  const [{ m, acts }, me, at, bank] = await Promise.all([
+    load(env, uid, prices),
+    env.DB.prepare('SELECT name FROM users WHERE id = ?').bind(uid).first<{ name: string }>(),
+    env.DB.prepare("SELECT value FROM kv WHERE key = 'prices_at'").first<{ value: string }>(),
+    owner ? env.DB.prepare('SELECT uid, bank, name, balance, balance_at FROM bank_accounts WHERE user_id = ? ORDER BY created_at').bind(uid).all<{ uid: string; bank: string; name: string; balance: number | null; balance_at: number | null }>() : null,
+  ]);
+  const n = m.days.length;
+  const names = (isin: string | null, fallback: string) => (isin && m.byIsin.get(isin)?.name) || fallback;
+  if (!n || !acts.length) return { user: { name: me?.name ?? 'Depot', owner }, today: berlinDay(), pricesAt: Number(at?.value ?? 0), empty: true };
+
+  const open = m.holdings.filter(h => Math.abs(h.shares) > 1e-6).sort((a, b) => b.value - a.value);
+  const total = open.reduce((t, h) => t + h.value, 0);
+  const priced = open.filter(h => h.priced && h.prevPrice > 0);
+  const dayGain = priced.reduce((t, h) => t + h.shares * (h.price - h.prevPrice), 0);
+  const dayBase = priced.reduce((t, h) => t + h.shares * h.prevPrice, 0);
+  const s = rangeStats(m, -1, n - 1);
+
+  const income = acts.filter(a => a.type === 'dividend' || a.type === 'interest');
+  const years = new Map<number, { year: number; gross: number; net: number; months: number[] }>();
+  for (const a of income) {
+    const y = +a.date.slice(0, 4), mo = +a.date.slice(5, 7) - 1;
+    const e = years.get(y) ?? years.set(y, { year: y, gross: 0, net: 0, months: new Array(12).fill(0) }).get(y)!;
+    e.gross += a.amount; e.net += a.amount - a.tax; e.months[mo] += a.amount;
+  }
+  const payers = new Map<string, { isin: string | null; name: string; gross: number }>();
+  for (const a of income) {
+    const k = a.isin ?? a.name;
+    const e = payers.get(k) ?? payers.set(k, { isin: a.isin, name: names(a.isin, a.name), gross: 0 }).get(k)!;
+    e.gross += a.amount;
+  }
+
+  return {
+    user: { name: me?.name ?? 'Depot', owner }, today: m.days[n - 1], pricesAt: Number(at?.value ?? 0),
+    start: m.days[0],
+    value: Array.from(m.value, Math.round), invested: Array.from(m.invested, Math.round), twr: Array.from(m.twr, r4),
+    // Cumulative gain including realized gains and dividends; the difference of two days is the gain in between.
+    gain: (() => { let flow = 0; return Array.from(m.value, (v, i) => Math.round(v - (flow += m.buys[i] - m.sells[i] - m.dividends[i]))); })(),
+    stats: { value: r2(total), invested: r2(s.invested), gain: r2(s.gain), netGain: r2(s.netGain), priceGain: r2(s.priceGain), realized: r2(s.realized), dividends: r2(s.dividends), interest: r2(s.interest), fees: r2(s.fees), taxes: r2(s.taxes), twr: r4(s.twr), irr: r4(s.irr), maxDrawdown: r4(s.maxDrawdown) },
+    day: { gain: r2(dayGain), pct: dayBase ? r4(dayGain / dayBase) : 0, up: priced.filter(h => h.price > h.prevPrice).length, down: priced.filter(h => h.price < h.prevPrice).length },
+    holdings: open.map(h => {
+      const px = m.price.get(h.isin)!;
+      return {
+        isin: h.isin, name: h.name, type: h.type, shares: h.shares, price: r4(h.price), prevPrice: r4(h.prevPrice), value: r2(h.value), cost: r2(h.cost), avgPrice: r4(h.avgPrice),
+        unrealized: r2(h.unrealized), realized: r2(h.realized), dividends: r2(h.dividends), priced: h.priced, weight: total ? r4(h.value / total) : 0,
+        spark: Array.from(px.subarray(Math.max(0, n - 30)), r4),
+      };
+    }),
+    closed: m.holdings.filter(h => Math.abs(h.shares) <= 1e-6).map(h => ({ isin: h.isin, name: h.name, type: h.type, realized: r2(h.realized), dividends: r2(h.dividends), lastDate: h.lastDate.slice(0, 10) })).sort((a, b) => (a.lastDate < b.lastDate ? 1 : -1)),
+    allocation: {
+      type: breakdown(open, 'type').map(b => ({ key: b.key, value: r2(b.value) })),
+      region: breakdown(open, 'region').slice(0, 14).map(b => ({ key: b.key, value: r2(b.value) })),
+      sector: breakdown(open, 'sector').slice(0, 14).map(b => ({ key: b.key, value: r2(b.value) })),
+    },
+    income: {
+      years: [...years.values()].sort((a, b) => a.year - b.year).map(y => ({ year: y.year, gross: r2(y.gross), net: r2(y.net), months: y.months.map(r2) })),
+      payers: [...payers.values()].sort((a, b) => b.gross - a.gross).slice(0, 12).map(p => ({ ...p, gross: r2(p.gross) })),
+      recent: income.slice(-40).reverse().map(a => ({ id: a.id, type: a.type, date: a.date.slice(0, 10), isin: a.isin, name: names(a.isin, a.name), amount: r2(a.amount), tax: r2(a.tax) })),
+    },
+    activities: acts.slice(-150).reverse().map(a => ({ ...actOut(a), name: names(a.isin, a.name) })),
+    bank: bank ? { accounts: bank.results.map(a => ({ uid: a.uid, bank: a.bank, name: a.name, balance: r2(a.balance ?? 0), at: a.balance_at ?? 0 })), total: r2(bank.results.reduce((t, a) => t + (a.balance ?? 0), 0)) } : null,
+  };
+}
+
+/** One holding with its price history and transactions. */
+export async function appHolding(env: AppEnv, uid: string, isin: string, prices: Record<string, PriceSeries>) {
+  const { m } = await load(env, uid, prices);
+  const h = m.byIsin.get(isin);
+  if (!h) return null;
+  const n = m.days.length, px = m.price.get(isin)!, sh = m.shares.get(isin)!;
+  const from = Math.max(0, (m.index.get(h.firstDate.slice(0, 10)) ?? 0) - 1);
+  const inst = h.inst;
+  return {
+    isin, name: h.name, type: h.type, wkn: inst?.wkn, symbol: inst?.symbol, country: inst?.country, sector: inst?.sector, market: inst?.provider?.market,
+    shares: h.shares, price: r4(h.price), prevPrice: r4(h.prevPrice), value: r2(h.value), cost: r2(h.cost), avgPrice: r4(h.avgPrice),
+    unrealized: r2(h.unrealized), realized: r2(h.realized), dividends: r2(h.dividends), fees: r2(h.fees), taxes: r2(h.taxes), priced: h.priced,
+    twr: r4(holdingTwr(m, h, -1, n - 1)),
+    start: m.days[from], prices: Array.from(px.subarray(from), r4), shareCount: Array.from(sh.subarray(from), r4),
+    activities: [...h.acts].reverse().map(a => ({ ...actOut(a), realized: a.realized === undefined ? null : r2(a.realized) })),
+  };
+}
+
+// Devices sign in with a token they received for a short pairing code shown on the website.
+
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const random = (n: number, chars: string) => [...crypto.getRandomValues(new Uint8Array(n))].map(b => chars[b % chars.length]).join('');
+const PAIR_TTL = 5 * 60_000;
+const MAX_DEVICES = 10;
+
+export async function appPair(env: AppEnv, uid: string) {
+  const now = Date.now();
+  const code = random(10, ALPHABET);
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM app_pairings WHERE expires_at < ? OR user_id = ?').bind(now, uid),
+    env.DB.prepare('INSERT INTO app_pairings (code, user_id, expires_at) VALUES (?, ?, ?)').bind(code, uid, now + PAIR_TTL),
+  ]);
+  return { code: code.slice(0, 5) + '-' + code.slice(5), expires: now + PAIR_TTL };
+}
+
+/** Trades a pairing code for a device token. The code works once. */
+export async function appClaim(env: AppEnv, rawCode: string, rawName: string) {
+  const code = rawCode.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code.length !== 10) return null;
+  const now = Date.now();
+  const row = await env.DB.prepare('DELETE FROM app_pairings WHERE code = ? AND expires_at > ? RETURNING user_id').bind(code, now).first<{ user_id: string }>();
+  if (!row) return null;
+  const token = 'dev_' + random(40, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789');
+  const name = rawName.replace(/[^\p{L}\p{N} ._'’()-]/gu, '').trim().slice(0, 40) || 'iPhone';
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM app_devices WHERE user_id = ?1 AND token_hash NOT IN (SELECT token_hash FROM app_devices WHERE user_id = ?1 ORDER BY created_at DESC LIMIT ?2)').bind(row.user_id, MAX_DEVICES - 1),
+    env.DB.prepare('INSERT INTO app_devices (token_hash, user_id, name, created_at, used_at) VALUES (?, ?, ?, ?, ?)').bind(await sha(token), row.user_id, name, now, now),
+  ]);
+  return { token };
+}
+
+/** User behind a device token, or null. */
+export async function appAuth(env: AppEnv, token: string): Promise<string | null> {
+  if (!/^dev_[A-Za-z0-9]{40}$/.test(token)) return null;
+  const hash = await sha(token);
+  const row = await env.DB.prepare('SELECT user_id, used_at FROM app_devices WHERE token_hash = ?').bind(hash).first<{ user_id: string; used_at: number }>();
+  if (!row) return null;
+  if (Date.now() - row.used_at > 3600_000) await env.DB.prepare('UPDATE app_devices SET used_at = ? WHERE token_hash = ?').bind(Date.now(), hash).run();
+  return row.user_id;
+}
+
+export async function appDevices(env: AppEnv, uid: string) {
+  const rows = await env.DB.prepare('SELECT substr(token_hash, 1, 16) id, name, created_at, used_at FROM app_devices WHERE user_id = ? ORDER BY created_at DESC').bind(uid).all();
+  return rows.results;
+}
+
+export async function appRevoke(env: AppEnv, uid: string, id: string) {
+  await env.DB.prepare('DELETE FROM app_devices WHERE user_id = ? AND substr(token_hash, 1, 16) = ?').bind(uid, id).run();
+}
+
+export async function appSignOut(env: AppEnv, token: string) {
+  await env.DB.prepare('DELETE FROM app_devices WHERE token_hash = ?').bind(await sha(token)).run();
+}

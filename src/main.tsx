@@ -15,6 +15,7 @@ import Dividends from './pages/Dividends';
 import Taxes from './pages/Taxes';
 import HoldingPage from './pages/Holding';
 import { BirthdayField } from './milestones';
+import { AppDevices } from './devices';
 import Manage from './pages/Manage';
 import Watchlists from './pages/Watchlists';
 import ImportPage from './pages/Import';
@@ -288,6 +289,7 @@ function Account({ row }: { row?: boolean }) {
             <span className="k">Passkeys</span><span>{u.passkeys}</span>
           </div>
           {u.owner && <div className="account-birthday"><span className="k">Geburtsdatum <small>freiwillig, für die Meilensteine unter Bankkonto</small></span><BirthdayField /></div>}
+          <AppDevices />
           {msg && <p className="notice" style={{ marginTop: 12 }}>{msg}</p>}
           <div className="form-actions" style={{ flexWrap: 'wrap' }}>
             <button className="btn danger" onClick={async () => { if (await confirmAction('Konto löschen', 'Dein Konto wird mit allen Aktivitäten, Tags und Passkeys endgültig gelöscht. Das lässt sich nicht rückgängig machen.', 'Konto endgültig löschen')) s.deleteAccount(); }}>Konto löschen</button>

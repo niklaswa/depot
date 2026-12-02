@@ -14,7 +14,7 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/.well-known/*"]
   },
   "d1_databases": [{ "binding": "DB", "database_name": "depot", "database_id": "fed5cc0b-7fb2-414b-aca2-83c99734850f" }],
   "triggers": { "crons": ["*/30 6-22 * * 1-5", "0 7 * * 6,7"] },

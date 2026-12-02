@@ -6,3 +6,5 @@ dist
 .enablebanking.pem
 .tr-probe
 .scalable
+ios/build
+ios/DerivedData

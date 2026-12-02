@@ -1,10 +1,11 @@
-import type { Activity, Instrument } from '../shared/types';
+import type { Activity, Instrument, PriceSeries } from '../shared/types';
 import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse } from '@simplewebauthn/server';
 import { DEMO_ISINS } from '../shared/demo';
 import { BRANDS, isBrand } from '../shared/brands';
 import { fetchHistory, fetchQuote, MASTER_VERSION, resolveInstrument, searchInstruments } from '../shared/provider';
 import { BACKUP_MAX_FILE, backupCreate, backupDelete, backupExport, BackupError, backupGet, backupList, backupRestore } from './backup';
 import { TrError, trForget, trLogin, trPoll, trPreview, trStatus } from './tr';
+import { appAuth, appClaim, appDevices, appHolding, appOverview, appPair, appRevoke, appSignOut } from './app';
 import { bankConnect, BankError, bankPush, bankReady, bankRemove, bankSession, bankState, bankSync, type PushedAccount } from './bank';
 
 interface Env {
@@ -17,6 +18,8 @@ interface Env {
   /** Enable Banking application and its private key; both empty disables the bank sync. */
   EB_APP_ID?: string;
   EB_PRIVATE_KEY?: string;
+  /** App IDs (`TEAMID.bundle.id`, comma separated) that may use this site's passkeys. */
+  APPLE_APP_IDS?: string;
 }
 
 const DEFAULT_BENCHMARKS = ['IE00BK5BQT80', 'US78378X1072', 'DE0008469008'];
@@ -56,7 +59,7 @@ const setCookie = (name: string, value: string, maxAge: number) => `${name}=${va
 /** Returns the signed-in user id. The static password only works as an API token for the owner's scripts. */
 async function auth(req: Request, env: Env): Promise<string | null> {
   const bearer = req.headers.get('authorization')?.replace(/^Bearer /, '');
-  if (bearer) return (await same(bearer, env.APP_PASSWORD)) ? OWNER : null;
+  if (bearer) return bearer.startsWith('dev_') ? appAuth(env, bearer) : (await same(bearer, env.APP_PASSWORD)) ? OWNER : null;
   const [exp, uid, sig] = cookieOf(req, 'depot')?.split('.') ?? [];
   if (!exp || !uid || !sig || Number(exp) < Date.now()) return null;
   return (await same(sig, await hmac(env.SESSION_SECRET, exp + '.' + uid))) ? uid : null;
@@ -317,6 +320,18 @@ async function importParqet(env: Env, uid: string, clientId: string, code: strin
   return { portfolios: portfolios.map(p => p.name), added, known: rows.length - added, skipped };
 }
 
+/** Price series this user can need, as JSON: own holdings, benchmarks and watchlists, each with the latest quote. */
+async function userPrices(env: Env, uid: string): Promise<string> {
+  const rows = await env.DB.prepare(
+    `SELECT isin, series FROM prices WHERE isin IN (SELECT DISTINCT isin FROM activities WHERE user_id = ?1 AND deleted = 0 AND isin IS NOT NULL)
+      OR isin IN (SELECT value FROM docs, json_each(docs.data, '$.isins') WHERE user_id = ?1 AND kind = 'watchlist')
+      OR isin IN (SELECT value FROM docs, json_each(docs.data, '$.benchmarks') WHERE user_id = ?1 AND kind = 'settings')
+      OR isin IN (SELECT value FROM json_each(?2))`,
+  ).bind(uid, JSON.stringify(DEFAULT_BENCHMARKS)).all<{ isin: string; series: string }>();
+  const quotes: Quotes = JSON.parse((await env.DB.prepare("SELECT value FROM kv WHERE key = 'quotes'").first<{ value: string }>())?.value ?? '{}');
+  return '{' + rows.results.map(r => `${JSON.stringify(r.isin)}:${withQuote(r.series, quotes[r.isin])}`).join(',') + '}';
+}
+
 async function api(req: Request, env: Env, ctx: ExecutionContext, path: string): Promise<Response> {
   const method = req.method;
   const signedIn = await auth(req, env);
@@ -326,6 +341,11 @@ async function api(req: Request, env: Env, ctx: ExecutionContext, path: string):
   }
   // The public preview may load the logos of its sample instruments, nothing else.
   const demoLogo = method === 'GET' && path.startsWith('/api/logo/') && DEMO_ISINS.includes(path.slice(10));
+  if (path === '/api/app/claim' && method === 'POST') {
+    const body = (await req.json().catch(() => ({}))) as { code?: string; name?: string };
+    const res = await appClaim(env, String(body.code ?? ''), String(body.name ?? ''));
+    return res ? json(res) : json({ error: 'Der Code ist ungültig oder abgelaufen.' }, 400);
+  }
   if (!signedIn && !demoLogo) return json({ error: 'unauthorized' }, 401);
   const uid = signedIn ?? '';
 
@@ -343,16 +363,20 @@ async function api(req: Request, env: Env, ctx: ExecutionContext, path: string):
     return json(`{"user":${user},"activities":${JSON.stringify(acts.results)},"instruments":[${inst.results.map(r => r.data).join(',')}],"docs":[${docList}],"defaultBenchmarks":${JSON.stringify(DEFAULT_BENCHMARKS)},"parqetClientId":${JSON.stringify(env.PARQET_CLIENT_ID ?? "")},"pricesAt":${at?.value ?? 0}}`);
   }
 
-  if (path === '/api/prices' && method === 'GET') {
-    // Only the series this user can need: own holdings, benchmarks and watchlists.
-    const rows = await env.DB.prepare(
-      `SELECT isin, series FROM prices WHERE isin IN (SELECT DISTINCT isin FROM activities WHERE user_id = ?1 AND deleted = 0 AND isin IS NOT NULL)
-        OR isin IN (SELECT value FROM docs, json_each(docs.data, '$.isins') WHERE user_id = ?1 AND kind = 'watchlist')
-        OR isin IN (SELECT value FROM docs, json_each(docs.data, '$.benchmarks') WHERE user_id = ?1 AND kind = 'settings')
-        OR isin IN (SELECT value FROM json_each(?2))`,
-    ).bind(uid, JSON.stringify(DEFAULT_BENCHMARKS)).all<{ isin: string; series: string }>();
-    const quotes: Quotes = JSON.parse((await env.DB.prepare("SELECT value FROM kv WHERE key = 'quotes'").first<{ value: string }>())?.value ?? '{}');
-    return json('{' + rows.results.map(r => `${JSON.stringify(r.isin)}:${withQuote(r.series, quotes[r.isin])}`).join(',') + '}');
+  if (path === '/api/prices' && method === 'GET') return json(await userPrices(env, uid));
+
+  if (path.startsWith('/api/app')) {
+    const bearer = req.headers.get('authorization')?.replace(/^Bearer /, '') ?? '';
+    const prices = async () => JSON.parse(await userPrices(env, uid)) as Record<string, PriceSeries>;
+    if (path === '/api/app' && method === 'GET') return json(await appOverview(env, uid, uid === OWNER, await prices()));
+    const holding = path.match(/^\/api\/app\/holding\/([A-Z0-9-]{3,20})$/);
+    if (holding && method === 'GET') { const h = await appHolding(env, uid, holding[1], await prices()); return h ? json(h) : json({ error: 'Unbekannte Position' }, 404); }
+    // A device cannot mint further devices, pairing needs a session of the website.
+    if (path === '/api/app/pair' && method === 'POST') return bearer ? json({ error: 'forbidden' }, 403) : json(await appPair(env, uid));
+    if (path === '/api/app/devices' && method === 'GET') return json(await appDevices(env, uid));
+    const device = path.match(/^\/api\/app\/devices\/([a-f0-9]{16})$/);
+    if (device && method === 'DELETE') { await appRevoke(env, uid, device[1]); return json({ ok: true }); }
+    if (path === '/api/app/session' && method === 'DELETE') { if (bearer.startsWith('dev_')) await appSignOut(env, bearer); return json({ ok: true }); }
   }
 
   if (path === '/api/refresh' && method === 'POST') {
@@ -583,6 +607,11 @@ async function api(req: Request, env: Env, ctx: ExecutionContext, path: string):
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
+    // Lets the iOS app use the passkeys of this site.
+    if (url.pathname === '/.well-known/apple-app-site-association') {
+      const apps = (env.APPLE_APP_IDS ?? '').split(',').map(a => a.trim()).filter(Boolean);
+      return apps.length ? json({ webcredentials: { apps } }, 200, { 'cache-control': 'public, max-age=3600' }) : new Response('Not found', { status: 404 });
+    }
     if (url.pathname.startsWith('/api/')) {
       try {
         return await api(req, env, ctx, url.pathname);
