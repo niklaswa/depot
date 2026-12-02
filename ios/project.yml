@@ -1,0 +1,33 @@
+name: Depot
+options:
+  bundleIdPrefix: top.niklas
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # Set to the Apple team that signs the app; passkeys need a paid team (Associated Domains).
+    DEVELOPMENT_TEAM: ""
+targets:
+  Depot:
+    type: application
+    platform: iOS
+    sources: [Depot]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: top.niklas.depot
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Depot
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortraitUpsideDown"
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "Depot entsperrt die App mit Face ID."
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_ENTITLEMENTS: Depot/Depot.entitlements
+        TARGETED_DEVICE_FAMILY: "1,2"

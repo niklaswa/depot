@@ -1,0 +1,99 @@
+import Foundation
+
+struct Overview: Codable {
+    struct User: Codable { var name: String; var owner: Bool }
+    struct Stats: Codable {
+        var value, invested, gain, netGain, priceGain, realized, dividends, interest, fees, taxes, twr, irr, maxDrawdown: Double
+    }
+    struct Day: Codable { var gain, pct: Double; var up, down: Int }
+    struct Slice: Codable, Identifiable { var key: String; var value: Double; var id: String { key } }
+    struct Allocation: Codable { var type, region, sector: [Slice] }
+    struct Year: Codable, Identifiable { var year: Int; var gross, net: Double; var months: [Double]; var id: Int { year } }
+    struct Payer: Codable, Identifiable { var isin: String?; var name: String; var gross: Double; var id: String { isin ?? name } }
+    struct Payment: Codable, Identifiable { var id, type, date: String; var isin: String?; var name: String; var amount, tax: Double }
+    struct Income: Codable { var years: [Year]; var payers: [Payer]; var recent: [Payment] }
+    struct Account: Codable, Identifiable { var uid, bank, name: String; var balance, at: Double; var id: String { uid } }
+    struct Bank: Codable { var accounts: [Account]; var total: Double }
+    struct Closed: Codable, Identifiable { var isin, name, type: String; var realized, dividends: Double; var lastDate: String; var id: String { isin } }
+
+    var user: User
+    var today: String
+    var pricesAt: Double
+    var empty: Bool?
+    var start: String?
+    var value, invested, twr, gain: [Double]?
+    var stats: Stats?
+    var day: Day?
+    var holdings: [Holding]?
+    var closed: [Closed]?
+    var allocation: Allocation?
+    var income: Income?
+    var activities: [Activity]?
+    var bank: Bank?
+}
+
+struct Holding: Codable, Identifiable, Hashable {
+    var isin, name, type: String
+    var shares, price, prevPrice, value, cost, avgPrice, unrealized, realized, dividends, weight: Double
+    var priced: Bool
+    var spark: [Double]
+    var id: String { isin }
+    var dayPct: Double { prevPrice > 0 ? price / prevPrice - 1 : 0 }
+    var dayGain: Double { prevPrice > 0 ? shares * (price - prevPrice) : 0 }
+    var gainPct: Double { cost > 0 ? unrealized / cost : 0 }
+}
+
+struct Activity: Codable, Identifiable, Hashable {
+    var id, type, date: String
+    var isin: String?
+    var name: String
+    var shares: Double
+    var price: Double?
+    var amount, fee, tax: Double
+    var realized: Double?
+}
+
+struct HoldingDetail: Codable {
+    var isin, name, type: String
+    var wkn, symbol, country, sector, market: String?
+    var shares, price, prevPrice, value, cost, avgPrice, unrealized, realized, dividends, fees, taxes, twr: Double
+    var priced: Bool
+    var start: String
+    var prices, shareCount: [Double]
+    var activities: [Activity]
+}
+
+/** A day grid: day `i` is `start` plus `i` days. */
+struct DayGrid {
+    let start: Date
+    let count: Int
+    static let calendar: Calendar = { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!; return c }()
+    static let parser: DateFormatter = { let f = DateFormatter(); f.calendar = calendar; f.timeZone = calendar.timeZone; f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; return f }()
+
+    init(start: String, count: Int) { self.start = Self.parser.date(from: start) ?? .now; self.count = count }
+    func date(_ i: Int) -> Date { start.addingTimeInterval(Double(i) * 86400) }
+    func index(of date: Date) -> Int { min(max(Int((date.timeIntervalSince(start) / 86400).rounded()), 0), count - 1) }
+}
+
+enum ChartRange: String, CaseIterable, Identifiable {
+    case w1 = "1W", m1 = "1M", m3 = "3M", m6 = "6M", ytd = "YTD", y1 = "1J", y3 = "3J", max = "Max"
+    var id: String { rawValue }
+
+    /** Index of the last day before the range, `-1` for everything. */
+    func anchor(in grid: DayGrid) -> Int {
+        let last = grid.date(grid.count - 1), cal = DayGrid.calendar
+        let from: Date?
+        switch self {
+        case .w1: from = cal.date(byAdding: .day, value: -7, to: last)
+        case .m1: from = cal.date(byAdding: .month, value: -1, to: last)
+        case .m3: from = cal.date(byAdding: .month, value: -3, to: last)
+        case .m6: from = cal.date(byAdding: .month, value: -6, to: last)
+        case .ytd: from = cal.date(from: DateComponents(year: cal.component(.year, from: last) - 1, month: 12, day: 31))
+        case .y1: from = cal.date(byAdding: .year, value: -1, to: last)
+        case .y3: from = cal.date(byAdding: .year, value: -3, to: last)
+        case .max: from = nil
+        }
+        guard let from, from > grid.start else { return -1 }
+        return grid.index(of: from)
+    }
+}
