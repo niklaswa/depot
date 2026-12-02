@@ -25,7 +25,7 @@ A self-hosted portfolio tracker for stocks, ETFs and crypto. It runs as a single
 | API and cron | `worker/` | Cloudflare Worker, D1 for storage, passkeys via SimpleWebAuthn |
 | Shared logic | `shared/` | Portfolio model, tax rules, parsers; used by the browser, the Worker and the scripts |
 | iOS app | `ios/` | SwiftUI and Swift Charts, talks to `/api/app` |
-| Scripts | `scripts/` | Local imports, fund constituents, self-tests |
+| Scripts | `scripts/` | Local imports and fund constituents |
 
 The portfolio model lives in `shared/calc.ts` and is the single source of truth: the browser runs it for the web app, the Worker runs it for the iOS app.
 

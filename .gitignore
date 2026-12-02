@@ -8,3 +8,9 @@ dist
 .scalable
 ios/build
 ios/DerivedData
+# Local dev helpers and probes
+scripts/dump.mjs
+scripts/local-prices.ts
+scripts/passkey-selftest.ts
+scripts/tr-probe.ts
+scripts/seed-parqet.ts
