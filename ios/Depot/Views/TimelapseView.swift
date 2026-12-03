@@ -11,9 +11,9 @@ struct TimelapseView: View {
     var body: some View {
         VStack(spacing: 14) {
             if let engine {
-                header(engine)
+                LapseHeader(engine: engine)
                 stage(engine)
-                controls(engine)
+                LapseControls(engine: engine)
             } else if let error {
                 ContentUnavailableView("Keine Daten", systemImage: "wifi.slash", description: Text(error)).frame(maxHeight: .infinity)
             } else {
@@ -38,9 +38,32 @@ struct TimelapseView: View {
         .onDisappear { engine?.playing = false }
     }
 
-    private func header(_ e: TimelapseEngine) -> some View {
-        let v = e.value, put = e.invested
-        return VStack(alignment: .leading, spacing: 6) {
+    private func stage(_ e: TimelapseEngine) -> some View {
+        Card(padding: 0) {
+            VStack(spacing: 0) {
+                GeometryReader { geo in
+                    ZStack(alignment: .topLeading) {
+                        LapseCanvas(engine: e)
+                        Color.clear.contentShape(.rect).gesture(SpatialTapGesture().onEnded { e.pick($0.location) })
+                        LapseLogos(engine: e)
+                    }
+                    .onChange(of: geo.size, initial: true) { _, size in e.resize(size, autoplay: !still) }
+                }
+                LapseCaption(engine: e).padding(.horizontal, 16).padding(.bottom, 14)
+            }
+        }
+        .clipShape(.rect(cornerRadius: 24, style: .continuous))
+        .sensoryFeedback(.selection, trigger: e.selected)
+    }
+}
+
+/** Date and value of the moment on show. */
+private struct LapseHeader: View {
+    var engine: TimelapseEngine
+
+    var body: some View {
+        let e = engine, v = e.value, put = e.invested
+        VStack(alignment: .leading, spacing: 6) {
             Text(Fmt.day(e.date)).font(.subheadline).foregroundStyle(Color.soft).monospacedDigit()
             Amount(text: Fmt.eur0(v)).font(.system(size: 36, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.6)
             HStack(spacing: 6) {
@@ -55,35 +78,39 @@ struct TimelapseView: View {
         .padding(.top, 4)
     }
 
-    private func stage(_ e: TimelapseEngine) -> some View {
-        Card(padding: 0) {
-            VStack(spacing: 0) {
-                GeometryReader { geo in
-                    ZStack(alignment: .topLeading) {
-                        LapseCanvas(engine: e)
-                        Color.clear.contentShape(.rect).gesture(SpatialTapGesture().onEnded { e.pick($0.location) })
-                        ForEach(e.nodes.indices, id: \.self) { i in
-                            let n = e.nodes[i]
-                            if n.hole >= 5 {
-                                Logo(isin: e.data.holdings[i].isin, name: e.data.holdings[i].name, size: n.hole * 2 - 4).clipShape(.circle)
-                                    .opacity(e.selected == nil || e.selected == i ? 1 : 0.3)
-                                    .position(n.center).allowsHitTesting(false)
-                            }
-                        }
-                    }
-                    .onChange(of: geo.size, initial: true) { _, size in e.resize(size, autoplay: !still) }
+}
+
+/** The logos in the middle of the larger discs. They keep one size and are only moved and scaled. */
+private struct LapseLogos: View {
+    var engine: TimelapseEngine
+
+    var body: some View {
+        let e = engine
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            ForEach(e.spots.indices, id: \.self) { i in
+                let n = e.spots[i]
+                if n.hole >= 5 {
+                    Logo(isin: e.data.holdings[i].isin, name: e.data.holdings[i].name, size: 36).clipShape(.circle)
+                        .scaleEffect((n.hole * 2 - 4) / 36)
+                        .opacity(e.selected == nil || e.selected == i ? 1 : 0.3)
+                        .position(n.center)
                 }
-                caption(e).padding(.horizontal, 16).padding(.bottom, 14)
             }
         }
-        .clipShape(.rect(cornerRadius: 24, style: .continuous))
-        .sensoryFeedback(.selection, trigger: e.selected)
+        .allowsHitTesting(false)
     }
+}
 
-    @ViewBuilder private func caption(_ e: TimelapseEngine) -> some View {
+/** The chosen position, or what just happened. */
+private struct LapseCaption: View {
+    var engine: TimelapseEngine
+
+    var body: some View {
+        let e = engine
         VStack(alignment: .leading, spacing: 2) {
             if let i = e.selected {
-                let value = e.nodes[i].value
+                let value = e.amount(i)
                 Text(e.data.holdings[i].name).font(.subheadline.weight(.semibold)).lineLimit(1)
                 HStack(spacing: 6) { Amount(text: Fmt.eur0(value)); Text(verbatim: "· " + L("\(Fmt.pct1(e.value > 0 ? value / e.value : 0)) des Depots")) }.font(.caption).foregroundStyle(Color.soft).lineLimit(1)
             } else if let t = e.ticker {
@@ -100,8 +127,14 @@ struct TimelapseView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: 40)
     }
+}
 
-    private func controls(_ e: TimelapseEngine) -> some View {
+/** Play button and the track to drag along. */
+private struct LapseControls: View {
+    var engine: TimelapseEngine
+
+    var body: some View {
+        let e = engine
         VStack(spacing: 6) {
             HStack(spacing: 12) {
                 Button { e.toggle() } label: {
@@ -192,13 +225,19 @@ final class TimelapseEngine {
     struct Node { var center: CGPoint; var radius: CGFloat = 0; var hole: CGFloat = 0; var value: Double = 0; var placed = false }
     struct Ticker: Equatable { var kind: Int; var label, name: String; var amount: Double }
 
+    struct Spot: Equatable { var center: CGPoint; var hole: CGFloat }
+
     let data: LapseData
-    private(set) var nodes: [Node]
-    private(set) var position: Double = 0
+    /** Where the logos sit. Only written when one moved visibly. */
+    private(set) var spots: [Spot]
+    /** The moment the texts show, a few steps behind the clock at most. */
+    private(set) var shown: Double = 0
     var playing = false
     private(set) var selected: Int?
     private(set) var ticker: Ticker?
 
+    @ObservationIgnored fileprivate var nodes: [Node]
+    @ObservationIgnored private var position: Double = 0
     @ObservationIgnored private let labels: [String]
     @ObservationIgnored private let dates: [Date]
     @ObservationIgnored private var size: CGSize = .zero
@@ -207,6 +246,7 @@ final class TimelapseEngine {
     @ObservationIgnored private var cursor = 0
     @ObservationIgnored private var resume = false
     @ObservationIgnored private var lastTick: CFTimeInterval = 0
+    @ObservationIgnored private var lastShown: CFTimeInterval = 0
     @ObservationIgnored private var dice: UInt64 = 7
     @ObservationIgnored fileprivate var flights: [LapseFlight] = []
     @ObservationIgnored fileprivate let epoch = CACurrentMediaTime()
@@ -225,6 +265,7 @@ final class TimelapseEngine {
         self.data = data; self.labels = labels
         dates = data.days.map { DayGrid.parser.date(from: $0) ?? .now }
         nodes = data.holdings.map { _ in Node(center: .zero) }
+        spots = data.holdings.map { _ in Spot(center: .zero, hole: 0) }
         var e = [[(kind: Int, holding: Int, amount: Double)]](repeating: [], count: data.days.count)
         for (kind, rows) in [data.buys, data.sells, data.dividends].enumerated() {
             for r in rows where r.count >= 3 && Int(r[0]) >= 0 && Int(r[0]) < e.count && Int(r[1]) >= 0 && Int(r[1]) < data.holdings.count { e[Int(r[0])].append((kind, Int(r[1]), r[2])) }
@@ -233,13 +274,14 @@ final class TimelapseEngine {
     }
 
     private var last: Double { Double(max(data.days.count - 1, 1)) }
-    var fraction: Double { position / last }
-    var date: Date { dates[min(Int(position.rounded()), dates.count - 1)] }
+    var fraction: Double { shown / last }
+    var date: Date { dates[min(Int(shown.rounded()), dates.count - 1)] }
+    func amount(_ holding: Int) -> Double { _ = shown; return nodes[holding].value }
     var value: Double { lerp(data.value) }
     var invested: Double { lerp(data.invested) }
 
     private func lerp(_ a: [Double]) -> Double {
-        let i = min(Int(position), a.count - 1), j = min(i + 1, a.count - 1), f = position - Double(i)
+        let i = min(Int(shown), a.count - 1), j = min(i + 1, a.count - 1), f = shown - Double(i)
         return a[i] + (a[j] - a[i]) * f
     }
 
@@ -266,12 +308,12 @@ final class TimelapseEngine {
         }
         token = UUID()
         for i in nodes.indices { nodes[i].placed = false }
-        measure(); settle(rounds: 80)
+        measure(); settle(rounds: 80); publish(force: true)
         if first, autoplay { playing = true }
     }
 
     func toggle() {
-        if !playing, fraction >= 1 { position = 0; cursor = 0; ticker = nil; flights = []; measure(); settle(rounds: 60) }
+        if !playing, fraction >= 1 { position = 0; cursor = 0; ticker = nil; flights = []; measure(); settle(rounds: 60); publish(force: true) }
         playing.toggle()
     }
 
@@ -279,7 +321,7 @@ final class TimelapseEngine {
     func seek(_ f: Double) {
         position = min(max(f, 0), 1) * last
         cursor = Int(position); flights = []; ticker = nil
-        measure(); settle(rounds: 24)
+        measure(); settle(rounds: 24); publish(force: true)
     }
 
     func scrub(_ f: Double, done: Bool) {
@@ -301,9 +343,19 @@ final class TimelapseEngine {
             while cursor < Int(position) { cursor += 1; emit(cursor, now: now) }
             if position >= last { playing = false }
         }
-        measure(); settle(rounds: 6)
+        measure(); settle(rounds: 6); publish(force: !playing)
         let t = Float(now - epoch)
         flights.removeAll { t > $0.misc.x + $0.misc.y }
+    }
+
+    /** Hands the views what changed. The texts follow at about 20 steps a second, the logos when they moved. */
+    private func publish(force: Bool) {
+        let now = CACurrentMediaTime()
+        if shown != position, force || now - lastShown > 0.05 { shown = position; lastShown = now }
+        for h in nodes.indices {
+            let n = nodes[h], s = spots[h]
+            if abs(n.center.x - s.center.x) > 0.2 || abs(n.center.y - s.center.y) > 0.2 || abs(n.hole - s.hole) > 0.1 { spots[h] = Spot(center: n.center, hole: n.hole) }
+        }
     }
 
     /** Radius of every disc at the current moment. */
