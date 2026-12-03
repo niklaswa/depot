@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { Activity, ActivityType } from '../../shared/types';
 import { useStore } from '../store';
-import { ACT_LABEL, dayTime, eur, num } from '../format';
+import { eurPrice, ACT_LABEL, dayTime, eur, num } from '../format';
 import { Card, InstrumentSearch, Modal } from '../ui';
 import { Top } from '../main';
 import { confirmAction } from '../feedback';
@@ -72,7 +72,7 @@ export function ActivityTable({ rows, onEdit, limit = 150 }: { rows: Activity[];
                 <td className="left hide-sm"><span className={'badge ' + (a.type === 'buy' ? 'buy' : a.type === 'sell' ? 'sell' : '')}>{ACT_LABEL[a.type]}</span></td>
                 <td className="left name">{(a.isin && s.all.byIsin.get(a.isin)?.name) || a.name}<small><span className="only-sm">{ACT_LABEL[a.type]} · </span>{[a.isin?.replace('CRYPTO-', ''), a.note && t(a.note)].filter(Boolean).join(' · ')}</small></td>
                 <td className="num hide-sm">{a.shares ? num(a.shares) : ''}</td>
-                <td className="num hide-sm">{a.price != null && a.shares ? eur(a.price) : ''}</td>
+                <td className="num hide-sm">{a.price != null && a.shares ? eurPrice(a.price) : ''}</td>
                 <td className="num">{a.type === 'tax' ? eur(-a.tax) : eur(a.amount)}</td>
                 <td className="num hide-sm">{a.fee ? eur(a.fee) : ''}</td>
                 <td className="num hide-sm">{a.tax && a.type !== 'tax' ? eur(a.tax) : ''}</td>

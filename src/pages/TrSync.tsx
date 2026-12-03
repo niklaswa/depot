@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Activity } from '../../shared/types';
 import { TR_HISTORY_UNTIL } from '../../shared/trsync';
 import { useStore } from '../store';
-import { ACT_LABEL, day, eur, num, signed, tone } from '../format';
+import { eurPrice, ACT_LABEL, day, eur, num, signed, tone } from '../format';
 import { Card } from '../ui';
 import { api } from '../api';
 import { toast } from '../feedback';
@@ -114,7 +114,7 @@ export default function TrSync() {
                   <td className="left tr-check"><input type="checkbox" aria-label={t('{name} übernehmen', { name: t(a.name) })} checked={picked.has(a.id)} onChange={() => toggle(a.id)} onClick={e => e.stopPropagation()} /></td>
                   <td className="left num">{day(a.date)}<span className="hide-sm"> {a.date.slice(11, 16)}</span></td><td className="left hide-sm"><span className="badge">{ACT_LABEL[a.type]}</span></td>
                   <td className="left">{t(a.name)}<small>{t(a.name) !== ACT_LABEL[a.type] && <span className="only-sm">{ACT_LABEL[a.type]}{a.isin || a.note ? ' · ' : ''}</span>}{[a.isin, a.note && t(a.note)].filter(Boolean).join(' · ')}</small></td>
-                  <td className="num hide-sm">{a.shares ? num(a.shares) : ''}</td><td className="num hide-sm">{a.price != null ? eur(a.price) : ''}</td><td className="num">{a.type === 'tax' ? eur(-a.tax) : eur(a.amount)}</td><td className="num hide-sm">{a.fee ? eur(a.fee) : ''}</td><td className="num hide-sm">{a.type !== 'tax' && a.tax ? eur(a.tax) : ''}</td>
+                  <td className="num hide-sm">{a.shares ? num(a.shares) : ''}</td><td className="num hide-sm">{a.price != null ? eurPrice(a.price) : ''}</td><td className="num">{a.type === 'tax' ? eur(-a.tax) : eur(a.amount)}</td><td className="num hide-sm">{a.fee ? eur(a.fee) : ''}</td><td className="num hide-sm">{a.type !== 'tax' && a.tax ? eur(a.tax) : ''}</td>
                 </tr>)}</tbody>
               </table>
             </div>

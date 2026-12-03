@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Activity } from '../../shared/types';
 import { assignIds } from '../../shared/importer';
 import { useStore } from '../store';
-import { ACT_LABEL, dayTime, eur, num } from '../format';
+import { eurPrice, ACT_LABEL, dayTime, eur, num } from '../format';
 import { Card } from '../ui';
 import { Top } from '../main';
 import { api } from '../api';
@@ -143,7 +143,7 @@ export default function ImportPage() {
                 <tbody>{fresh.slice(0, 400).map(a => <tr key={a.id}>
                   <td className="left num">{dayTime(a.date)}</td><td className="left"><span className="badge">{ACT_LABEL[a.type]}</span></td>
                   <td className="left">{t(a.name)}<small>{a.isin}{a.note ? ' · ' + t(a.note) : ''}</small></td>
-                  <td className="num">{a.shares ? num(a.shares) : ''}</td><td className="num">{a.price != null ? eur(a.price) : ''}</td><td className="num">{eur(a.amount)}</td><td className="num">{a.fee ? eur(a.fee) : ''}</td><td className="num">{a.tax ? eur(a.tax) : ''}</td>
+                  <td className="num">{a.shares ? num(a.shares) : ''}</td><td className="num">{a.price != null ? eurPrice(a.price) : ''}</td><td className="num">{eur(a.amount)}</td><td className="num">{a.fee ? eur(a.fee) : ''}</td><td className="num">{a.tax ? eur(a.tax) : ''}</td>
                 </tr>)}</tbody>
               </table>
             </div>

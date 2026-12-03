@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { Activity } from '../../shared/types';
 import { alignPrices, holdingTwr } from '../../shared/calc';
 import { useStore } from '../store';
-import { ACT_LABEL, day, eur, MONTHS, num, pct, SERIES, signed, signedPct, tone, TYPE_ONE } from '../format';
+import { ACT_LABEL, day, eur, eurPrice, MONTHS, num, pct, SERIES, signed, signedPct, tone, TYPE_ONE } from '../format';
 import { Avatar, barOption, Card, Delta, EChart, LineChart, Stat, Tabs } from '../ui';
 import { T } from '../theme';
 import { Top } from '../main';
@@ -29,7 +29,7 @@ export default function HoldingPage({ isin }: { isin: string }) {
     const data = days.map((_, i) => (mode === 'Kurs' ? px[from + i] : sh[from + i] * px[from + i]));
     const marks = h.acts.filter(x => x.d >= from && (x.type === 'buy' || x.type === 'sell' || x.type.startsWith('transfer'))).map(x => ({
       day: m.days[x.d], value: mode === 'Kurs' ? x.nPrice ?? px[x.d] : sh[x.d] * px[x.d], color: x.type === 'buy' || x.type === 'transfer_in' ? T.good : T.bad,
-      label: `${t('{type} am {date}', { type: ACT_LABEL[x.type], date: day(x.date) })}<br>${num(x.nShares)} × ${eur(x.nPrice ?? 0)}`,
+      label: `${t('{type} am {date}', { type: ACT_LABEL[x.type], date: day(x.date) })}<br>${num(x.nShares)} × ${eurPrice(x.nPrice ?? 0)}`,
     }));
     const series: { name: string; data: number[]; color: string; area?: boolean; dashed?: boolean }[] = [{ name: t(mode), data, color: SERIES[0], area: true }];
     if (mode === 'Positionswert') {
@@ -115,9 +115,9 @@ export default function HoldingPage({ isin }: { isin: string }) {
             <div>{s.tags.map(t => <button key={t.id} className={'chip' + (tags.includes(t.id) ? ' on' : '')} style={{ marginLeft: 6 }} onClick={() => toggleTag(t.id)}><i style={{ background: SERIES[t.color % 8] }} />{t.name}</button>)}{s.tags.length === 0 && <a className="chip" href="#/portfolios">{t('Tags anlegen')}</a>}</div>
           </div>
           <div className="hero-stats">
-            <Stat big label="Position" value={eur(h.value)} sub={`${num(h.shares)} × ${eur(h.price)}`} />
+            <Stat big label="Position" value={eur(h.value)} sub={`${num(h.shares)} × ${eurPrice(h.price)}`} />
             <Stat label={t('Kursgewinn')} value={<span className={tone(h.unrealized)}>{signed(h.unrealized)}</span>} sub={h.cost ? signedPct(h.unrealized / h.cost) : undefined} />
-            <Stat label={t('Einstieg')} value={eur(h.cost)} sub={h.shares ? t('Ø {v}', { v: eur(h.avgPrice) }) : undefined} />
+            <Stat label={t('Einstieg')} value={eur(h.cost)} sub={h.shares ? t('Ø {v}', { v: eurPrice(h.avgPrice) }) : undefined} />
             <Stat label={t('Realisiert')} value={<span className={tone(h.realized)}>{signed(h.realized)}</span>} />
             <Stat label={t('Dividenden')} value={eur(h.dividends)} sub={h.cost && h.dividends ? t('{p} auf Einstand', { p: pct(h.dividends / h.cost) }) : undefined} />
             <Stat label={`TTWROR (${t(s.range)})`} value={<Delta percent={twr} />} sub={signed(gain)} />
@@ -135,7 +135,7 @@ export default function HoldingPage({ isin }: { isin: string }) {
             <div className="hero-stats four" style={{ marginBottom: 18 }}>
               <Stat label={t('Ausgezahlt (brutto)')} value={eur(divs.total)} sub={divs.count === 1 ? t('{n} Zahlung', { n: divs.count }) : t('{n} Zahlungen', { n: divs.count })} />
               <Stat label={t('Letzte 12 Monate')} value={eur(divs.ttm)} sub={h.cost && divs.ttm ? t('{p} auf Einstand', { p: pct(divs.ttm / h.cost) }) : undefined} />
-              <Stat label={t('Letzte Zahlung')} value={eur(divs.last.amount)} sub={day(divs.last.date) + (divs.perShare ? ' · ' + t('{v}/Stk.', { v: eur(divs.perShare) }) : '')} />
+              <Stat label={t('Letzte Zahlung')} value={eur(divs.last.amount)} sub={day(divs.last.date) + (divs.perShare ? ' · ' + t('{v}/Stk.', { v: eurPrice(divs.perShare) }) : '')} />
               <Stat label={t('Steuern darauf')} value={eur(divs.tax)} sub={t('netto {v}', { v: eur(divs.total - divs.tax) })} />
             </div>
             <EChart key={divBy} option={divs.option} height={220} />

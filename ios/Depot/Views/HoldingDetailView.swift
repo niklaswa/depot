@@ -53,7 +53,7 @@ struct HoldingDetailView: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 Text(b.flatMap { i in grid.map { Fmt.day($0.date(i)) } } ?? L("Kurs")).font(.subheadline).foregroundStyle(Color.soft)
-                Text(Fmt.eur(price)).font(.system(size: 36, weight: .bold, design: .rounded)).monospacedDigit().contentTransition(.numericText(value: price))
+                Text(Fmt.price(price)).font(.system(size: 36, weight: .bold, design: .rounded)).monospacedDigit().contentTransition(.numericText(value: price))
                 HStack(spacing: 10) {
                     ChangePill(value: change, text: Fmt.signedPct(change))
                     Text(range == .max ? L("seit Kauf") : range.label).font(.subheadline).foregroundStyle(Color.faint)
@@ -73,7 +73,8 @@ struct HoldingDetailView: View {
             guard i >= from else { return nil }
             return (grid.date(i), d.prices[i], a.type == "buy" || a.type == "transfer_in" ? Color.up : Color.down)
         }
-        LineChart(points: sample(grid, d.prices, from: from), markers: marks.count <= 40 ? marks : [], color: up ? .up : .down, axisLabel: { Fmt.axis($0) }, selection: $selection)
+        let points = sample(grid, d.prices, from: from), digits = Fmt.digits(points.map(\.value))
+        LineChart(points: points, markers: marks.count <= 40 ? marks : [], color: up ? .up : .down, axisLabel: { Fmt.axis($0, digits: digits) }, selection: $selection)
             .frame(height: 220)
             .animation(.smooth(duration: 0.35), value: range)
     }
@@ -84,13 +85,13 @@ struct HoldingDetailView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Deine Position").font(.caption).foregroundStyle(Color.soft)
                     Amount(text: Fmt.eur(h.value)).font(.title2.weight(.bold))
-                    Amount(text: "\(Fmt.count(h.shares)) × \(Fmt.eur(h.price))").font(.footnote).foregroundStyle(Color.faint)
+                    Amount(text: "\(Fmt.count(h.shares)) × \(Fmt.price(h.price))").font(.footnote).foregroundStyle(Color.faint)
                 }
                 Divider().overlay(Color.cardLine)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], alignment: .leading, spacing: 16) {
                     Figure(label: "Kursgewinn", value: Fmt.signed(h.unrealized), tone: Color.tone(h.unrealized), note: Fmt.signedPct(h.gainPct))
                     Figure(label: "Heute", value: Fmt.signed(h.dayGain), tone: Color.tone(h.dayGain), note: Fmt.signedPct(h.dayPct))
-                    Figure(label: "Einstieg", value: Fmt.eur(h.cost), note: "Ø \(Fmt.eur(h.avgPrice))")
+                    Figure(label: "Einstieg", value: Fmt.eur(h.cost), note: "Ø \(Fmt.price(h.avgPrice))")
                     Figure(label: "TTWROR", value: Fmt.signedPct(d.twr), tone: Color.tone(d.twr), sensitive: false)
                     Figure(label: "Realisiert", value: Fmt.signed(h.realized), tone: Color.tone(h.realized))
                     Figure(label: "Dividenden", value: Fmt.eur(h.dividends))

@@ -108,7 +108,7 @@ struct ActivityRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(showName ? a.name : Fmt.activity[a.type] ?? a.type).font(.subheadline.weight(.medium)).lineLimit(1)
                 // With the name on top there is no room for shares and price, the detail page has them.
-                Text(showName ? "\(Fmt.activity[a.type] ?? a.type) · \(Fmt.day(a.date))" : Fmt.day(a.date) + (a.shares > 0 && a.price != nil ? " · \(Fmt.countShort(a.shares)) × \(Fmt.eur(a.price ?? 0))" : ""))
+                Text(showName ? "\(Fmt.activity[a.type] ?? a.type) · \(Fmt.day(a.date))" : Fmt.day(a.date) + (a.shares > 0 && a.price != nil ? " · \(Fmt.countShort(a.shares)) × \(Fmt.price(a.price ?? 0))" : ""))
                     .font(.caption).foregroundStyle(Color.faint).lineLimit(1).minimumScaleFactor(0.85)
             }
             .layoutPriority(-1)

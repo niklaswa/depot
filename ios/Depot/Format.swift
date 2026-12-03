@@ -18,6 +18,16 @@ enum Fmt {
     }
     static let unit = german ? " %" : "%"
     static func eur(_ v: Double) -> String { money(abs(v) < 0.005 ? 0 : v, two) }
+    private static let fine = number(2, 4)
+    /** Prices: below one euro the cents alone say too little, so up to four decimals are kept. */
+    static func price(_ v: Double) -> String { v != 0 && abs(v) < 1 ? money(v, fine) : eur(v) }
+    /** Decimals an axis needs so that neighbouring labels of this value range differ. */
+    static func digits(_ values: [Double]) -> Int {
+        guard let lo = values.min(), let hi = values.max() else { return 0 }
+        let step = (hi > lo ? hi - lo : Swift.max(abs(hi), 1)) / 4
+        return Swift.min(6, Swift.max(0, Int((-log10(step)).rounded(.up))))
+    }
+    static func axis(_ v: Double, digits: Int) -> String { digits > 0 ? number(digits, digits).string(from: NSNumber(value: v)) ?? "" : axis(v) }
     static func eur0(_ v: Double) -> String { money(v.rounded(), zero) }
     static func signed(_ v: Double) -> String { (v > 0.004 ? "+" : "") + eur(v) }
     static func signed0(_ v: Double) -> String { (v >= 0.5 ? "+" : "") + eur0(v) }

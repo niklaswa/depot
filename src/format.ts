@@ -6,6 +6,9 @@ const pctFmt = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximum
 const numFmt = new Intl.NumberFormat(locale, { maximumFractionDigits: 4 });
 
 export const eur = (v: number) => (Number.isFinite(v) ? eurFmt.format(Math.abs(v) < 0.005 ? 0 : v) : '–');
+const eurFineFmt = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 4 });
+/** Prices: below one euro the cents alone say too little, so up to four decimals are kept. */
+export const eurPrice = (v: number) => (Number.isFinite(v) && v !== 0 && Math.abs(v) < 1 ? eurFineFmt.format(v) : eur(v));
 export const eur0 = (v: number) => (Number.isFinite(v) ? eur0Fmt.format(v) : '–');
 export const signed = (v: number) => (Number.isFinite(v) ? (v > 0.004 ? '+' : '') + eur(v) : '–');
 export const pct = (v: number) => (Number.isFinite(v) ? pctFmt.format(v * 100) + ' %' : '–');

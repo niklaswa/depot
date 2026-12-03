@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { alignPrices, breakdown, holdingTwr, rangeStats, type Holding, type Model } from '../../shared/calc';
 import { useStore } from '../store';
-import { ACT_LABEL, arrow, day, dayTime, eur, eur0, MONTHS, num, pct, SERIES, signed, shortName, signedPct, tone, TYPE_LABEL, TYPE_ONE } from '../format';
+import { eurPrice, ACT_LABEL, arrow, day, dayTime, eur, eur0, MONTHS, num, pct, SERIES, signed, shortName, signedPct, tone, TYPE_LABEL, TYPE_ONE } from '../format';
 import { Avatar, barOption, Card, DataTable, Delta, donutOption, EChart, go, InstrumentSearch, Legend, LineChart, slices, Stat, Tabs, type Column, type Measure } from '../ui';
 import { Top } from '../main';
 import { isCockpit, T } from '../theme';
@@ -153,9 +153,9 @@ export default function Dashboard() {
 
   const columns: Column<Holding>[] = [
     { key: 'name', label: 'Name', align: 'left', value: h => h.name, render: h => <HoldingName h={h} /> },
-    { key: 'cost', label: t('Einstieg'), value: h => h.cost, render: h => <>{eur(h.cost)}<small>{eur(h.avgPrice)}</small></>, hideSm: true },
+    { key: 'cost', label: t('Einstieg'), value: h => h.cost, render: h => <>{eur(h.cost)}<small>{eurPrice(h.avgPrice)}</small></>, hideSm: true },
     { key: 'value', label: 'Position', value: h => h.value, render: h => <>{eur(h.value)}<small>{num(h.shares)} ×</small></> },
-    { key: 'price', label: t('Kurs'), value: h => (h.prevPrice ? h.price / h.prevPrice - 1 : 0), render: h => <>{eur(h.price)}<small className={tone(h.price - h.prevPrice)}>{h.priced ? signedPct(h.prevPrice ? h.price / h.prevPrice - 1 : 0) : t('kein Kurs')}</small></>, hideSm: true },
+    { key: 'price', label: t('Kurs'), value: h => (h.prevPrice ? h.price / h.prevPrice - 1 : 0), render: h => <>{eurPrice(h.price)}<small className={tone(h.price - h.prevPrice)}>{h.priced ? signedPct(h.prevPrice ? h.price / h.prevPrice - 1 : 0) : t('kein Kurs')}</small></>, hideSm: true },
     { key: 'gain', label: t('Kursgewinn'), value: h => h.unrealized, render: h => <><span className={tone(h.unrealized)}>{signed(h.unrealized)}</span><small className={tone(h.unrealized)}>{signedPct(h.cost ? h.unrealized / h.cost : 0)}</small></> },
     { key: 'div', label: t('Dividenden'), value: h => h.dividends, render: h => <>{h.dividends ? signed(h.dividends) : eur(0)}<small>{h.dividends && h.cost ? pct(h.dividends / h.cost) : ''}</small></>, hideSm: true },
     { key: 'twr', label: 'TTWROR', value: h => perf.get(h.isin)?.twr ?? 0, render: h => <Delta percent={perf.get(h.isin)?.twr ?? 0} />, hideSm: true },
@@ -299,7 +299,7 @@ export default function Dashboard() {
               {recent.map(x => <tr key={x.id}>
                 <td className="left"><span className={'badge ' + (x.type === 'buy' ? 'buy' : x.type === 'sell' ? 'sell' : '')}>{ACT_LABEL[x.type]}</span></td>
                 <td className="left">{(n => <><span className="hide-sm">{n}</span><span className="only-sm">{shortName(n)}</span></>)((x.isin && m.byIsin.get(x.isin)?.name) || x.name)}<small>{dayTime(x.date)}</small></td>
-                <td className="num">{eur(x.amount)}{x.nShares ? <small>{num(x.nShares)} × {eur(x.nPrice ?? 0)}</small> : null}</td>
+                <td className="num">{eur(x.amount)}{x.nShares ? <small>{num(x.nShares)} × {eurPrice(x.nPrice ?? 0)}</small> : null}</td>
               </tr>)}
             </tbody></table>
           </Card>

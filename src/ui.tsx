@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import * as echarts from 'echarts';
-import { arrow, day, eur, MONTHS, OTHER, pct, SERIES, signed, signedPct, tone } from './format';
+import { arrow, day, eur, eurPrice, MONTHS, OTHER, pct, SERIES, signed, signedPct, tone } from './format';
 import { api } from './api';
 import type { SearchHit } from '../shared/types';
 import { BRANDS, brandOf, isBrand, type BrandKey } from '../shared/brands';
@@ -60,10 +60,15 @@ export type TipRow = { color: string; name: string; value: string };
 /** Time series with a shared crosshair. `kind` picks the value formatting. */
 export function lineOption(days: string[], series: LineSeries[], kind: 'eur' | 'pct', marks?: { day: string; value: number; label: string; color: string }[], tipRows?: (index: number) => TipRow[]): echarts.EChartsOption {
   const stacked = series.some(s => s.stack);
-  const fmt = kind === 'eur' ? eur : signedPct;
+  // Penny prices need more decimals than cents, both on the axis and in the labels.
+  const values = series.flatMap(s => s.data.filter((v): v is number => v != null));
+  const top = values.reduce((m, v) => Math.max(m, Math.abs(v)), 0), range = stacked || !values.length ? top : Math.max(...values) - Math.min(...values);
+  const digits = kind === 'eur' ? Math.min(6, Math.max(0, Math.ceil(-Math.log10((range || top || 1) / 4)))) : 0;
+  const axisNum = new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const fmt = kind === 'eur' ? (top < 1 ? eurPrice : eur) : signedPct;
   // Label density follows the time span, not the number of points (forecasts are monthly).
   const span = days.length > 1 ? (Date.parse(days[days.length - 1]) - Date.parse(days[0])) / 864e5 : 0;
-  const axisFmt = (v: number) => (kind === 'eur' ? (Math.abs(v) >= 1000 ? thousands(v) : String(Math.round(v))) : Math.round(v * 100) + ' %');
+  const axisFmt = (v: number) => (kind === 'eur' ? (Math.abs(v) >= 1000 ? thousands(v) : axisNum.format(v)) : Math.round(v * 100) + ' %');
   return {
     animation: !REDUCED, animationDuration: 450, animationDurationUpdate: 250, animationEasing: 'cubicOut',
     grid: { left: 8, right: 20, top: series.length <= 2 ? 26 : 16, bottom: 4, containLabel: true },
