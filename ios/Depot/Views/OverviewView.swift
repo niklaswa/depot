@@ -14,12 +14,13 @@ struct OverviewView: View {
                 let a = store.range.anchor(in: grid)
                 let b = selection.map { grid.index(of: $0) } ?? grid.count - 1
                 hero(grid: grid, value: value, twr: twr, gain: gain, a: min(a, b - 1), b: b)
-                chart(grid: grid, value: value, invested: invested, twr: twr, a: a)
+                chart(grid: grid, value: value, invested: invested, twr: twr, a: a, flows: o.flows ?? [])
                 RangePicker(range: $store.range)
                 tiles(stats: stats, day: day, income: o.income)
                 if let h = o.holdings, !h.isEmpty { movers(h) }
                 if let al = o.allocation { allocation(al, total: stats.value) }
                 if o.holdings?.contains(where: { $0.type == "etf" || $0.type == "fund" }) == true { XrayLink() }
+                if value.count > 30 { TimelapseLink() }
                 Text("Kurse von \(Fmt.time(o.pricesAt))").font(.caption).foregroundStyle(Color.faint).padding(.top, 4)
             }
         }
@@ -43,20 +44,36 @@ struct OverviewView: View {
         .animation(.snappy(duration: 0.2), value: b)
     }
 
-    @ViewBuilder private func chart(grid: DayGrid, value: [Double], invested: [Double], twr: [Double], a: Int) -> some View {
+    @ViewBuilder private func chart(grid: DayGrid, value: [Double], invested: [Double], twr: [Double], a: Int, flows: [[Double]]) -> some View {
         let from = max(a, 0)
         let up = (twr.last ?? 1) >= twr[from]
         VStack(alignment: .leading, spacing: 12) {
             Picker("Ansicht", selection: $mode) { Text("Wert").tag(0); Text("Rendite").tag(1) }.pickerStyle(.segmented).frame(width: 160)
             if mode == 0 {
-                LineChart(points: sample(grid, value, from: from), baseline: sample(grid, invested, from: from), color: up ? .up : .down, axisLabel: Fmt.axis, hideAxis: store.hideAmounts, selection: $selection)
+                LineChart(points: sample(grid, value, from: from), baseline: sample(grid, invested, from: from), events: events(grid: grid, series: value, from: from, flows: flows), color: up ? .up : .down, axisLabel: Fmt.axis, hideAxis: store.hideAmounts, selection: $selection)
             } else {
                 let base = max(twr[from], 0.0001)
-                LineChart(points: sample(grid, twr.map { ($0 / base - 1) * 100 }, from: from), color: up ? .up : .down, axisLabel: { Fmt.axis($0) + Fmt.unit }, selection: $selection)
+                LineChart(points: sample(grid, twr.map { ($0 / base - 1) * 100 }, from: from), events: events(grid: grid, series: twr, from: from, flows: flows), color: up ? .up : .down, axisLabel: { Fmt.axis($0) + Fmt.unit }, selection: $selection)
             }
         }
         .frame(height: 262)
         .animation(.smooth(duration: 0.35), value: store.range)
+    }
+
+    /** The largest purchases, sales and dividends of the range, and its highest day. */
+    private func events(grid: DayGrid, series: [Double], from: Int, flows: [[Double]]) -> [ChartEvent] {
+        let hidden = store.hideAmounts
+        var found: [(event: ChartEvent, weight: Double)] = []
+        for f in flows where f.count >= 4 && Int(f[0]) > from && Int(f[0]) < series.count {
+            let day = grid.date(Int(f[0]))
+            for (amount, kind, label) in [(f[1], ChartEvent.Kind.buy, L("Kauf")), (f[2], .sell, L("Verkauf")), (f[3], .dividend, L("Dividende"))] where amount > 0 {
+                found.append((ChartEvent(date: day, kind: kind, text: hidden ? label : label + " · " + Fmt.eur(amount)), amount))
+            }
+        }
+        if let top = series[from...].indices.max(by: { series[$0] < series[$1] }), top > from, top < series.count - 1 {
+            found.append((ChartEvent(date: grid.date(top), kind: .high, text: series[top] >= (series.max() ?? 0) ? L("Allzeithoch") : L("Höchststand")), 0))
+        }
+        return thin(found)
     }
 
     @ViewBuilder private func tiles(stats: Overview.Stats, day: Overview.Day, income: Overview.Income?) -> some View {

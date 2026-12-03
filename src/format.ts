@@ -1,4 +1,5 @@
 import { lang, locale, t } from './i18n.ts';
+import { ISO } from '../shared/geo';
 
 const eurFmt = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' });
 const eur0Fmt = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
@@ -30,14 +31,6 @@ export const ACT_LABEL: Record<string, string> = tAll({ buy: 'Kauf', sell: 'Verk
 export const SERIES = ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#0ca30c', '#9085e9', '#e66767'];
 export const OTHER = '#75746f';
 
-const ISO: Record<string, string> = {
-  USA: 'US', 'Vereinigte Staaten': 'US', Deutschland: 'DE', Japan: 'JP', Großbritannien: 'GB', 'Vereinigtes Königreich': 'GB', Kanada: 'CA', Frankreich: 'FR', Schweiz: 'CH', Australien: 'AU', Niederlande: 'NL',
-  China: 'CN', Taiwan: 'TW', Indien: 'IN', Südkorea: 'KR', 'Korea, Republik': 'KR', Korea: 'KR', Brasilien: 'BR', 'Saudi-Arabien': 'SA', Südafrika: 'ZA', Mexiko: 'MX', Italien: 'IT', Spanien: 'ES', Schweden: 'SE',
-  Dänemark: 'DK', Norwegen: 'NO', Finnland: 'FI', Belgien: 'BE', Österreich: 'AT', Irland: 'IE', Portugal: 'PT', Polen: 'PL', Griechenland: 'GR', Türkei: 'TR', Israel: 'IL', Singapur: 'SG', Hongkong: 'HK',
-  'Hong Kong': 'HK', Neuseeland: 'NZ', Indonesien: 'ID', Thailand: 'TH', Malaysia: 'MY', Philippinen: 'PH', Vietnam: 'VN', 'Vereinigte Arabische Emirate': 'AE', Katar: 'QA', Kuwait: 'KW', Chile: 'CL', Kolumbien: 'CO',
-  Peru: 'PE', Argentinien: 'AR', Ägypten: 'EG', Ungarn: 'HU', Tschechien: 'CZ', 'Tschechische Republik': 'CZ', Luxemburg: 'LU', Bulgarien: 'BG', Russland: 'RU', Bermuda: 'BM', 'Cayman Inseln': 'KY', Kaimaninseln: 'KY', 'Kayman Inseln': 'KY',
-  Jersey: 'JE', Rumänien: 'RO', Island: 'IS', Pakistan: 'PK', Nigeria: 'NG', Marokko: 'MA', Kasachstan: 'KZ', Liechtenstein: 'LI', Zypern: 'CY', Malta: 'MT', Curaçao: 'CW', Panama: 'PA', Macau: 'MO', Liberia: 'LR',
-};
 /** ISO code of a German country name, undefined for regions and unknown names. */
 export const isoOf = (name: string): string | undefined => ISO[name];
 const REGION: Record<string, string> = { Europa: '🇪🇺', Euroland: '🇪🇺', Eurozone: '🇪🇺', Krypto: '🪙' };

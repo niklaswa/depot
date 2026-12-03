@@ -24,6 +24,10 @@ struct XrayView: View {
                             Text("Nur mit den zehn größten Titeln durchleuchtet: \(x.partial.joined(separator: ", ")). Der Rest steht als „Übrige Titel“ in der Liste.")
                                 .font(.caption).foregroundStyle(Color.faint).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
                         }
+                        if let g = x.globe, !g.spots.isEmpty {
+                            SectionTitle(text: "Wo dein Geld steckt")
+                            XrayGlobe(globe: g, total: x.total)
+                        }
                         distribution(x)
                         positions(x, total: x.total)
                     } else if let hits {

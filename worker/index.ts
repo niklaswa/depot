@@ -8,7 +8,7 @@ import { BACKUP_MAX_FILE, backupCreate, backupDelete, backupExport, BackupError,
 import { TR_HISTORY_UNTIL } from '../shared/trsync';
 import { TrError, trForget, trLogin, trPoll, trPreview, trStatus } from './tr';
 import { fillHoldings } from './xray';
-import { DEMO, appAuth, appClaim, appDevices, appHolding, appOverview, appXray, appPair, appRevoke, appSignOut } from './app';
+import { DEMO, appAuth, appClaim, appDevices, appHolding, appOverview, appTimeline, appXray, appPair, appRevoke, appSignOut } from './app';
 import { bankConnect, BankError, bankPush, bankReady, bankRemove, bankSession, bankState, bankSync, type PushedAccount } from './bank';
 
 interface Env {
@@ -365,6 +365,7 @@ async function api(req: Request, env: Env, ctx: ExecutionContext, path: string):
   if (method === 'GET' && path === '/api/app/demo') return json(await appOverview(env, DEMO, false, {}, appLang(req)));
   const demoHolding = method === 'GET' && path.match(/^\/api\/app\/demo\/holding\/([A-Z0-9-]{3,20})$/);
   if (demoHolding) { const h = await appHolding(env, DEMO, demoHolding[1], {}, appLang(req)); return h ? json(h) : json({ error: 'Unbekannte Position' }, 404); }
+  if (method === 'GET' && path === '/api/app/demo/timeline') return json(await appTimeline(env, DEMO, {}));
   if (method === 'GET' && path === '/api/app/demo/xray') return json(await appXray(env, DEMO, {}, appLang(req), new URL(req.url).searchParams.get('q') ?? ''));
   if (path === '/api/app/claim' && method === 'POST') {
     const body = (await req.json().catch(() => ({}))) as { code?: string; name?: string };
@@ -396,6 +397,7 @@ async function api(req: Request, env: Env, ctx: ExecutionContext, path: string):
     if (path === '/api/app' && method === 'GET') return json(await appOverview(env, uid, uid === OWNER, await prices(), appLang(req)));
     const holding = path.match(/^\/api\/app\/holding\/([A-Z0-9-]{3,20})$/);
     if (holding && method === 'GET') { const h = await appHolding(env, uid, holding[1], await prices(), appLang(req)); return h ? json(h) : json({ error: 'Unbekannte Position' }, 404); }
+    if (path === '/api/app/timeline' && method === 'GET') return json(await appTimeline(env, uid, await prices()));
     if (path === '/api/app/xray' && method === 'GET') {
       // Lists that are missing for this user's funds are loaded in the background and show on the next visit.
       ctx.waitUntil(fillHoldings(env, 2, uid).catch(e => console.error('xray', String(e))));

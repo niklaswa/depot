@@ -13,6 +13,7 @@ final class Store {
     var hideAmounts = UserDefaults.standard.bool(forKey: "hideAmounts") { didSet { UserDefaults.standard.set(hideAmounts, forKey: "hideAmounts") } }
     private var details: [String: HoldingDetail] = [:]
     private var xrayBase: Xray?
+    private var lapse: LapseData?
     private var loadedAt = Date.distantPast
 
     private static let cacheURL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appending(path: "overview.json")
@@ -40,7 +41,7 @@ final class Store {
             let data = try await API.shared.data(root, auth: !demo, query: "lang=" + AppLanguage.code)
             overview = try JSONDecoder().decode(Overview.self, from: data)
             if !demo { try? data.write(to: Self.cacheURL, options: [.atomic, .completeFileProtection]) }
-            details = [:]; xrayBase = nil
+            details = [:]; xrayBase = nil; lapse = nil
             loadedAt = .now
             error = nil
         } catch let e as APIError where e.status == 401 && !demo {
@@ -69,6 +70,13 @@ final class Store {
         return x
     }
 
+    func timeline() async throws -> LapseData {
+        if let l = lapse { return l }
+        let l: LapseData = try await API.shared.get(root + "/timeline", auth: !demo)
+        lapse = l
+        return l
+    }
+
     func didSignIn() async { demo = false; signedIn = true; await load() }
 
     func startDemo() async { demo = true; signedIn = true; await load() }
@@ -78,6 +86,6 @@ final class Store {
         demo = false
         try? FileManager.default.removeItem(at: Self.cacheURL)
         Task { await LogoCache.shared.clear() }
-        overview = nil; details = [:]; xrayBase = nil; signedIn = false
+        overview = nil; details = [:]; xrayBase = nil; lapse = nil; signedIn = false
     }
 }

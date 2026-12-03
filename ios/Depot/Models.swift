@@ -22,6 +22,8 @@ struct Overview: Codable {
     var empty: Bool?
     var start: String?
     var value, invested, twr, gain: [Double]?
+    /** Days on which money moved: day index, bought, sold, dividends. */
+    var flows: [[Double]]?
     var stats: Stats?
     var day: Day?
     var holdings: [Holding]?
@@ -54,6 +56,20 @@ struct Xray: Codable {
     var sources: [Source]?
     var positions: [Position]
     var countries, sectors, currencies: [Overview.Slice]
+    /** Countries with their place on the map, and the land mask the globe is drawn from. */
+    struct Spot: Codable { var iso, key: String; var lat, lon, value: Double; var from: [Origin] }
+    struct Origin: Codable { var name: String; var value: Double }
+    struct Globe: Codable { var land: [String]; var spots: [Spot] }
+    var globe: Globe?
+}
+
+/** The history of every position on a thinned day grid. Event rows are [frame, holding index, amount]. */
+struct LapseData: Codable {
+    struct Item: Codable { var isin, name, type: String; var values: [Double] }
+    var days: [String]
+    var value, invested: [Double]
+    var holdings: [Item]
+    var buys, sells, dividends: [[Double]]
 }
 
 struct Activity: Codable, Identifiable, Hashable {

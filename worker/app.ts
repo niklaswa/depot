@@ -3,6 +3,7 @@ import { brandOf } from '../shared/brands';
 import { demoData } from '../shared/demo';
 import type { Activity, FundHoldings, Instrument, PriceSeries } from '../shared/types';
 import { breakdown, buildModel, holdingTwr, rangeStats, xray, type Model } from '../shared/calc';
+import { CENTER, ISO, LAND_ROWS } from '../shared/geo';
 
 // Endpoints of the native app: figures arrive computed, so the app needs no copy of the calculation.
 
@@ -72,6 +73,8 @@ export async function appOverview(env: AppEnv, uid: string, owner: boolean, pric
     value: Array.from(m.value, Math.round), invested: Array.from(m.invested, Math.round), twr: Array.from(m.twr, r4),
     // Cumulative gain including realized gains and dividends; the difference of two days is the gain in between.
     gain: (() => { let flow = 0; return Array.from(m.value, (v, i) => Math.round(v - (flow += m.buys[i] - m.sells[i] - m.dividends[i]))); })(),
+    // Days on which money moved, as [day index, bought, sold, dividends].
+    flows: Array.from(m.value, (_, i) => [i, Math.round(m.buys[i]), Math.round(m.sells[i]), r2(m.dividends[i])]).filter(f => f[1] || f[2] || f[3]),
     stats: { value: r2(total), invested: r2(s.invested), gain: r2(s.gain), netGain: r2(s.netGain), priceGain: r2(s.priceGain), realized: r2(s.realized), dividends: r2(s.dividends), interest: r2(s.interest), fees: r2(s.fees), taxes: r2(s.taxes), twr: r4(s.twr), irr: r4(s.irr), maxDrawdown: r4(s.maxDrawdown) },
     day: { gain: r2(dayGain), pct: dayBase ? r4(dayGain / dayBase) : 0, up: priced.filter(h => h.price > h.prevPrice).length, down: priced.filter(h => h.price < h.prevPrice).length },
     holdings: open.map(h => {
@@ -148,6 +151,66 @@ export async function appXray(env: AppEnv, uid: string, prices: Record<string, P
       via: [...p.via].sort((a, b) => b.value - a.value).map(v => ({ fund: v.fund, value: r2(v.value) })),
     })),
     countries: slices(x.countries), sectors: slices(x.sectors), currencies: slices(x.currencies),
+    globe: needle ? undefined : { land: LAND_ROWS, spots: spots(open, lang) },
+  };
+}
+
+/** Where the money sits on the globe: every country with a known place, its value and the positions that put it there. */
+function spots(open: Model['holdings'], lang: Lang) {
+  const by = new Map<string, { key: string; value: number; from: Map<string, number> }>();
+  for (const h of open) {
+    if (!(h.value > 0) || h.type === 'crypto' || h.type === 'derivative') continue;
+    const weights = h.inst?.countries && Object.keys(h.inst.countries).length ? Object.entries(h.inst.countries) : h.inst?.country ? [[h.inst.country, 100] as [string, number]] : [];
+    for (const [key, pct] of weights) {
+      const iso = ISO[key];
+      if (!iso || !CENTER[iso]) continue;
+      const e = by.get(iso) ?? by.set(iso, { key, value: 0, from: new Map() }).get(iso)!;
+      const v = (h.value * pct) / 100;
+      e.value += v;
+      e.from.set(h.name, (e.from.get(h.name) ?? 0) + v);
+    }
+  }
+  return [...by].map(([iso, e]) => ({
+    iso, key: dataName(e.key, lang), lat: CENTER[iso][0], lon: CENTER[iso][1], value: r2(e.value),
+    from: [...e.from].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([name, value]) => ({ name, value: r2(value) })),
+  })).sort((a, b) => b.value - a.value);
+}
+
+const FRAMES = 260, TIMELINE_HOLDINGS = 40;
+
+/** The history of every position on a thinned day grid, for the time-lapse. */
+export async function appTimeline(env: AppEnv, uid: string, prices: Record<string, PriceSeries>) {
+  const { m } = await load(env, uid, prices);
+  const n = m.days.length;
+  if (!n) return { days: [], value: [], invested: [], holdings: [], buys: [], sells: [], dividends: [] };
+  const step = Math.max(1, Math.ceil(n / FRAMES));
+  const idx: number[] = [];
+  for (let i = n - 1; i >= 0; i -= step) idx.unshift(i);
+  // Frame that covers a day: the first one at or after it.
+  const frameOf = (d: number) => Math.min(idx.length - 1, Math.max(0, Math.ceil((d - idx[0]) / step)));
+  const list = m.holdings.map(h => {
+    const sh = m.shares.get(h.isin), px = m.price.get(h.isin);
+    const values = idx.map(i => (sh && px ? Math.max(0, Math.round(sh[i] * px[i])) : 0));
+    return { isin: h.isin, name: h.name, type: h.type, values, peak: Math.max(...values) };
+  }).filter(h => h.peak > 0).sort((a, b) => b.peak - a.peak).slice(0, TIMELINE_HOLDINGS);
+  const at = new Map(list.map((h, i) => [h.isin, i]));
+  const sum = (rows: Map<string, number>) => [...rows].map(([k, v]) => { const [f, h] = k.split(':'); return [+f, +h, Math.round(v)]; }).filter(r => r[2] > 0).sort((a, b) => a[0] - b[0]);
+  const buys = new Map<string, number>(), sells = new Map<string, number>(), dividends = new Map<string, number>();
+  for (const a of m.acts) {
+    const h = a.isin ? at.get(a.isin) : undefined;
+    if (h === undefined) continue;
+    const into = a.type === 'buy' || a.type === 'transfer_in' ? buys : a.type === 'sell' || a.type === 'transfer_out' ? sells : a.type === 'dividend' ? dividends : null;
+    if (!into) continue;
+    const k = frameOf(a.d) + ':' + h;
+    const amount = Math.abs(a.amount) || Math.abs(a.nShares) * (m.price.get(a.isin!)?.[a.d] ?? 0);
+    into.set(k, (into.get(k) ?? 0) + amount);
+  }
+  return {
+    days: idx.map(i => m.days[i]),
+    value: idx.map(i => Math.round(m.value[i])), invested: idx.map(i => Math.round(m.invested[i])),
+    holdings: list.map(({ peak: _, ...h }) => h),
+    // Each row is [frame, holding index, amount].
+    buys: sum(buys), sells: sum(sells), dividends: sum(dividends),
   };
 }
 

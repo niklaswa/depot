@@ -225,6 +225,22 @@
         }
       }
     },
+    "Abspielen": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abspielen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play"
+          }
+        }
+      }
+    },
     "Aktie": {
       "localizations": {
         "de": {
@@ -317,6 +333,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "All up to date, nothing new."
+          }
+        }
+      }
+    },
+    "Allzeithoch": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allzeithoch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All-time high"
+          }
+        }
+      }
+    },
+    "Anhalten": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anhalten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause"
           }
         }
       }
@@ -1041,6 +1089,22 @@
         }
       }
     },
+    "Dreh den Globus oder tippe auf ein Land": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dreh den Globus oder tippe auf ein Land"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spin the globe or tap a country"
+          }
+        }
+      }
+    },
     "Du meldest dich mit deinem Passkey an. Die Zugangsdaten deines Brokers braucht die App nie.": {
       "localizations": {
         "de": {
@@ -1053,6 +1117,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "You sign in with your passkey. The app never needs your broker credentials."
+          }
+        }
+      }
+    },
+    "Eingezahlt": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eingezahlt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invested"
           }
         }
       }
@@ -1457,6 +1537,22 @@
         }
       }
     },
+    "Höchststand": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Höchststand"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High"
+          }
+        }
+      }
+    },
     "IZF · größter Rückgang %@": {
       "localizations": {
         "de": {
@@ -1517,6 +1613,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Year"
+          }
+        }
+      }
+    },
+    "Jeder Punkt steht für denselben Betrag": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeder Punkt steht für denselben Betrag"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every dot stands for the same amount"
+          }
+        }
+      }
+    },
+    "Jeder helle Punkt steht für denselben Betrag": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeder helle Punkt steht für denselben Betrag"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every bright dot stands for the same amount"
           }
         }
       }
@@ -2145,6 +2273,22 @@
         }
       }
     },
+    "Sieh zu, wie dein Depot gewachsen ist": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sieh zu, wie dein Depot gewachsen ist"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watch how your portfolio has grown"
+          }
+        }
+      }
+    },
     "Sieh, wo dein\nGeld steckt": {
       "localizations": {
         "de": {
@@ -2285,6 +2429,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Day"
+          }
+        }
+      }
+    },
+    "Tippe auf eine Position": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tippe auf eine Position"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap a holding"
           }
         }
       }
@@ -2577,6 +2737,22 @@
         }
       }
     },
+    "Wo dein Geld steckt": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wo dein Geld steckt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where your money is"
+          }
+        }
+      }
+    },
     "Währungen": {
       "localizations": {
         "de": {
@@ -2605,6 +2781,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "X-Ray"
+          }
+        }
+      }
+    },
+    "Zeitraffer": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeitraffer"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time-lapse"
           }
         }
       }

@@ -67,16 +67,29 @@ struct HoldingDetailView: View {
     @ViewBuilder private func chart(_ d: HoldingDetail, grid: DayGrid) -> some View {
         let from = max(range.anchor(in: grid), 0)
         let up = (d.prices.last ?? 0) >= d.prices[from]
-        let marks = d.activities.compactMap { a -> (date: Date, value: Double, color: Color)? in
-            guard ["buy", "sell", "transfer_in", "transfer_out"].contains(a.type), let day = DayGrid.parser.date(from: String(a.date.prefix(10))) else { return nil }
-            let i = grid.index(of: day)
-            guard i >= from else { return nil }
-            return (grid.date(i), d.prices[i], a.type == "buy" || a.type == "transfer_in" ? Color.up : Color.down)
-        }
         let points = sample(grid, d.prices, from: from), digits = Fmt.digits(points.map(\.value))
-        LineChart(points: points, markers: marks.count <= 40 ? marks : [], color: up ? .up : .down, axisLabel: { Fmt.axis($0, digits: digits) }, selection: $selection)
+        LineChart(points: points, events: events(d, grid: grid, from: from), color: up ? .up : .down, axisLabel: { Fmt.axis($0, digits: digits) }, selection: $selection)
             .frame(height: 220)
             .animation(.smooth(duration: 0.35), value: range)
+    }
+
+    /** Purchases, sales and dividends of the range, and its highest day. */
+    private func events(_ d: HoldingDetail, grid: DayGrid, from: Int) -> [ChartEvent] {
+        let hidden = store.hideAmounts
+        var found = d.activities.compactMap { a -> (event: ChartEvent, weight: Double)? in
+            guard let day = DayGrid.parser.date(from: String(a.date.prefix(10))) else { return nil }
+            let i = grid.index(of: day)
+            guard i >= from else { return nil }
+            let kind: ChartEvent.Kind? = switch a.type { case "buy", "transfer_in": .buy; case "sell", "transfer_out": .sell; case "dividend": .dividend; default: nil }
+            guard let kind else { return nil }
+            let label = kind == .buy ? L("Kauf") : kind == .sell ? L("Verkauf") : L("Dividende")
+            let amount = abs(a.amount) > 0 ? abs(a.amount) : abs(a.shares) * d.prices[i]
+            return (ChartEvent(date: grid.date(i), kind: kind, text: hidden ? label : label + " · " + Fmt.eur(amount)), amount)
+        }
+        if let top = d.prices[from...].indices.max(by: { d.prices[$0] < d.prices[$1] }), top > from, top < d.prices.count - 1 {
+            found.append((ChartEvent(date: grid.date(top), kind: .high, text: d.prices[top] >= (d.prices.max() ?? 0) ? L("Allzeithoch") : L("Höchststand")), 0))
+        }
+        return thin(found, buys: 14)
     }
 
     @ViewBuilder private func figures(_ h: Holding, _ d: HoldingDetail) -> some View {
