@@ -4,6 +4,8 @@ A self-hosted portfolio tracker for stocks, ETFs and crypto. It runs as a single
 
 ![Dashboard with sample data](docs/dashboard.png)
 
+![iOS app with sample data](docs/app.png)
+
 ## What it does
 
 - **Performance that adds up.** Value over time, time-weighted return (TTWROR), money-weighted return (IRR), drawdown, and a comparison against MSCI World, S&P 500, DAX or any other instrument.
@@ -56,8 +58,6 @@ npm run deploy
 ```
 
 ## iOS app
-
-![iOS app with sample data](docs/app.png)
 
 The app is generated with [XcodeGen](https://github.com/yonaskolb/XcodeGen):
 
