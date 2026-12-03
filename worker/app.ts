@@ -140,6 +140,8 @@ export async function appXray(env: AppEnv, uid: string, prices: Record<string, P
     complete: x.complete.length, funds: x.complete.length + x.partial.length, partial: x.partial,
     at: Object.values(full).reduce((a, f) => (a ? Math.min(a, f.at) : f.at), 0),
     matches: hits.length,
+    // What the look-through starts from: every fund with its value, largest first.
+    sources: open.filter(h => (h.type === 'etf' || h.type === 'fund') && h.value > 0).sort((a, b) => b.value - a.value).map(h => ({ name: h.name, isin: h.isin, value: r2(h.value) })),
     positions: hits.slice(0, XRAY_ROWS).map(p => ({
       key: p.key, name: p.rest ? dataName(p.name, lang) : p.name, isin: p.rest || p.key.startsWith('NAME-') ? null : p.key,
       direct: r2(p.direct), total: r2(p.total), rest: !!p.rest,

@@ -28,6 +28,7 @@
 		E5D0AE03388F2FCA1FCF0B19 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E8BA3C60F2381EACB358CC71 /* Assets.xcassets */; };
 		E9C7CF3889568CDE37D5E876 /* IncomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A4472FCEC2CA31C199D6F4E /* IncomeView.swift */; };
 		EDDF3E40BED48DE7E8B4CED3 /* Format.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4CF976BFFA5D6ECD81AD869 /* Format.swift */; };
+		F3FD6957E84BB7C6AE061856 /* XrayBurst.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CB0C7085B19AD0C084F0143 /* XrayBurst.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -44,6 +45,7 @@
 		7DAF7C7F5D52951A75DA082C /* API.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = API.swift; sourceTree = "<group>"; };
 		87D2893E868ACEDCFFD5B603 /* Depot.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Depot.entitlements; sourceTree = "<group>"; };
 		8A4472FCEC2CA31C199D6F4E /* IncomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncomeView.swift; sourceTree = "<group>"; };
+		8CB0C7085B19AD0C084F0143 /* XrayBurst.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XrayBurst.swift; sourceTree = "<group>"; };
 		8F162FAF09E433FB40B579D5 /* OverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverviewView.swift; sourceTree = "<group>"; };
 		9C50B99DAB49EE059C4DDF2C /* MoreView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoreView.swift; sourceTree = "<group>"; };
 		9D8A06C4998A2625B502E32C /* Logo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Logo.swift; sourceTree = "<group>"; };
@@ -69,6 +71,7 @@
 				16B9643A3F6D6C87E027B398 /* Onboarding.swift */,
 				8F162FAF09E433FB40B579D5 /* OverviewView.swift */,
 				12F66D8F4C37F82C9B5B13D7 /* TrSyncView.swift */,
+				8CB0C7085B19AD0C084F0143 /* XrayBurst.swift */,
 				2A1FBC7A65B6A5587D139127 /* XrayView.swift */,
 			);
 			path = Views;
@@ -200,6 +203,7 @@
 				C3D724350013B61E59E626E3 /* Store.swift in Sources */,
 				261ACC0132E8F0B838E5F134 /* Theme.swift in Sources */,
 				C0C45ECA68CE10FA95E65EBA /* TrSyncView.swift in Sources */,
+				F3FD6957E84BB7C6AE061856 /* XrayBurst.swift in Sources */,
 				6EE024C8D8D3FC550E5EA0D6 /* XrayView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -283,6 +287,7 @@
 				CODE_SIGN_ENTITLEMENTS = Depot/Depot.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CADisableMinimumFrameDurationOnPhone = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Depot;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -307,6 +312,7 @@
 				CODE_SIGN_ENTITLEMENTS = Depot/Depot.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CADisableMinimumFrameDurationOnPhone = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Depot;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

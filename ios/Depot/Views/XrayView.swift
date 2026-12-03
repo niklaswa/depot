@@ -9,34 +9,40 @@ struct XrayView: View {
     @State private var query = ""
     @State private var split = "countries"
     @State private var open: String?
+    @FocusState private var searching: Bool
 
     var body: some View {
         ScrollView {
-            if let x = data {
-                VStack(spacing: 16) {
+            VStack(spacing: 16) {
+                // Part of the page, so it scrolls away with it.
+                searchField
+                if let x = data {
                     if query.isEmpty {
+                        if x.sources?.isEmpty == false { XrayBurst(xray: x) }
                         tiles(x)
                         if !x.partial.isEmpty {
                             Text("Nur mit den zehn größten Titeln durchleuchtet: \(x.partial.joined(separator: ", ")). Der Rest steht als „Übrige Titel“ in der Liste.")
                                 .font(.caption).foregroundStyle(Color.faint).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
                         }
                         distribution(x)
+                        positions(x, total: x.total)
+                    } else if let hits {
+                        positions(hits, total: x.total)
+                    } else {
+                        rows
                     }
-                    if query.isEmpty { positions(x, total: x.total) }
-                    else if let hits { positions(hits, total: x.total) }
-                    else { ProgressView().padding(.top, 60) }
+                } else if let error {
+                    ContentUnavailableView("Keine Daten", systemImage: "wifi.slash", description: Text(error)).padding(.top, 60)
+                } else {
+                    skeleton
                 }
-                .padding(.horizontal, 16).padding(.bottom, 24)
-            } else if let error {
-                ContentUnavailableView("Keine Daten", systemImage: "wifi.slash", description: Text(error)).padding(.top, 80)
-            } else {
-                ProgressView().controlSize(.large).padding(.top, 120)
             }
+            .padding(.horizontal, 16).padding(.bottom, 24)
         }
+        .scrollDismissesKeyboard(.immediately)
         .background(Color.canvas)
         .navigationTitle("X-Ray")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Titel oder ISIN")
         .task { await load() }
         .task(id: query) {
             let q = query.trimmingCharacters(in: .whitespaces)
@@ -47,6 +53,40 @@ struct XrayView: View {
         }
         .refreshable { await load(fresh: true) }
     }
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Color.faint)
+            TextField("Titel oder ISIN", text: $query).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.search).focused($searching)
+            if !query.isEmpty {
+                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color.faint).frame(width: 30, height: 44).contentShape(.rect) }.buttonStyle(.plain)
+            }
+        }
+        .font(.subheadline).padding(.leading, 14).padding(.trailing, query.isEmpty ? 14 : 6).frame(height: 44)
+        .background(Color.white.opacity(0.07), in: .capsule)
+        .contentShape(.capsule).onTapGesture { searching = true }
+    }
+
+    /** Stands in for the page while it loads, in the shape of what follows. */
+    private var skeleton: some View {
+        VStack(spacing: 16) {
+            block(height: 402)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) { ForEach(0..<4, id: \.self) { _ in block(height: 108) } }
+            block(height: 260)
+        }
+        .modifier(Pulse())
+    }
+
+    /** Stands in for the result list while a search is on its way. */
+    private var rows: some View {
+        VStack(spacing: 16) {
+            RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.card).frame(width: 120, height: 22).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+            block(height: 320)
+        }
+        .modifier(Pulse())
+    }
+
+    private func block(height: CGFloat) -> some View { RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color.card).frame(height: height) }
 
     private func load(fresh: Bool = false) async {
         do { data = try await store.xray(fresh: fresh); error = nil }
@@ -171,5 +211,15 @@ struct XrayLink: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+    }
+}
+
+/** Slow breathing of a placeholder. */
+private struct Pulse: ViewModifier {
+    @State private var on = false
+    func body(content: Content) -> some View {
+        content.opacity(on ? 1 : 0.5)
+            .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: on)
+            .onAppear { on = true }
     }
 }

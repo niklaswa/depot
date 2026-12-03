@@ -56,6 +56,8 @@ EN = {
     'Über Fonds': 'Through funds', '%@ davon Einzeltiteln zugeordnet': '%@ of it mapped to single stocks', 'Vollständige Listen': 'Complete lists', '%lld von %lld': '%1$lld of %2$lld',
     'Stand ab %@': 'As of %@ or newer', 'Fonds im Depot': 'Funds in the portfolio', 'Verteilung': 'Breakdown', 'Länder': 'Countries', 'Branchen': 'Sectors', 'Währungen': 'Currencies',
     'Treffer (%lld)': 'Results (%lld)', 'über %@': 'through %@', 'nicht aufgeschlüsselt': 'not broken down', 'in 1 Fonds': 'in 1 fund', 'in %lld Fonds': 'in %lld funds',
+    'Tippe auf einen Fonds oder Titel': 'Tap a fund or a holding', 'Die feinen Punkte sind die übrigen %lld Titel': 'The fine dots are the other %lld holdings',
+    'Weitere Fonds': 'Other funds', 'Direkt gehalten': 'Held directly', '%@ des Depots': '%@ of the portfolio', 'Nochmal abspielen': 'Play again',
     'direkt gehalten': 'held directly', 'direkt und %@': 'directly and %@',
     'Die %lld größten von %lld Titeln. Die Suche findet alle.': 'The %1$lld largest of %2$lld holdings. Search finds all of them.', 'Die %lld größten von %lld Treffern.': 'The %1$lld largest of %2$lld results.',
     'Nur mit den zehn größten Titeln durchleuchtet: %@. Der Rest steht als „Übrige Titel“ in der Liste.': 'Looked through with the ten largest holdings only: %@. The rest is listed as “Other holdings”.',

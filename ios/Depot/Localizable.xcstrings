@@ -33,6 +33,22 @@
         }
       }
     },
+    "%@ des Depots": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ des Depots"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ of the portfolio"
+          }
+        }
+      }
+    },
     "%@ · %lld im Plus, %lld im Minus": {
       "localizations": {
         "de": {
@@ -881,6 +897,22 @@
         }
       }
     },
+    "Die feinen Punkte sind die übrigen %lld Titel": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die feinen Punkte sind die übrigen %lld Titel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The fine dots are the other %lld holdings"
+          }
+        }
+      }
+    },
     "Die letzten %lld Aktivitäten. Ältere findest du auf der Website.": {
       "localizations": {
         "de": {
@@ -925,6 +957,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sign out this device?"
+          }
+        }
+      }
+    },
+    "Direkt gehalten": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direkt gehalten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Held directly"
           }
         }
       }
@@ -1889,6 +1937,22 @@
         }
       }
     },
+    "Nochmal abspielen": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nochmal abspielen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play again"
+          }
+        }
+      }
+    },
     "Nur mit den zehn größten Titeln durchleuchtet: %@. Der Rest steht als „Übrige Titel“ in der Liste.": {
       "localizations": {
         "de": {
@@ -2225,6 +2289,22 @@
         }
       }
     },
+    "Tippe auf einen Fonds oder Titel": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tippe auf einen Fonds oder Titel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap a fund or a holding"
+          }
+        }
+      }
+    },
     "Titel oder ISIN": {
       "localizations": {
         "de": {
@@ -2429,6 +2509,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Other"
+          }
+        }
+      }
+    },
+    "Weitere Fonds": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weitere Fonds"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other funds"
           }
         }
       }

@@ -49,7 +49,9 @@ struct Xray: Codable {
     struct Position: Codable, Identifiable { var key, name: String; var isin: String?; var direct, total: Double; var rest: Bool; var via: [Via]; var id: String { key } }
     var total, fundValue, namedValue, top10, at: Double
     var count, overlap, complete, funds, matches: Int
+    struct Source: Codable, Hashable { var name, isin: String; var value: Double }
     var partial: [String]
+    var sources: [Source]?
     var positions: [Position]
     var countries, sectors, currencies: [Overview.Slice]
 }
