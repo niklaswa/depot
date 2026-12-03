@@ -8,9 +8,10 @@ import { Avatar, barOption, Card, DataTable, Delta, donutOption, EChart, Legend,
 import { Top } from '../main';
 import ClassCompare from './ClassCompare';
 import { WorldMap } from '../worldmap';
+import { lang, locale, t, td } from '../i18n.ts';
 
 type Dim = 'type' | 'holding' | 'region' | 'sector' | 'tag';
-const DIMS: { id: Dim; label: string }[] = [{ id: 'type', label: 'Assetklasse' }, { id: 'holding', label: 'Position' }, { id: 'region', label: 'Region' }, { id: 'sector', label: 'Branche' }, { id: 'tag', label: 'Tag' }];
+const DIMS: { id: Dim; label: string }[] = [{ id: 'type', label: t('Assetklasse') }, { id: 'holding', label: 'Position' }, { id: 'region', label: 'Region' }, { id: 'sector', label: t('Branche') }, { id: 'tag', label: 'Tag' }];
 
 /** Diverging scale: red and green poles around a neutral gray. */
 const heat = (v: number) => {
@@ -39,7 +40,7 @@ export default function Analysis() {
     return [...out].map(([key, value]) => ({ key, value })).sort((x, y) => y.value - x.value);
   }, [open, dim, s.meta, s.tags]);
   const regions = useMemo(() => breakdown(open, 'region'), [open]);
-  const label = (k: string) => (dim === 'type' ? TYPE_LABEL[k] ?? k : k);
+  const label = (k: string) => (dim === 'type' ? TYPE_LABEL[k] ?? k : dim === 'region' || dim === 'sector' ? td(k) : dim === 'tag' && k === 'Ohne Tag' ? t(k) : k);
 
   // Performance per group: each group is calculated like a portfolio of its own.
   // Regions and sectors split a fund by its weights, so its activities are booked proportionally.
@@ -125,32 +126,32 @@ export default function Analysis() {
 
   return (
     <>
-      <Top title="Analyse" range={tab === 'Allokation'} lead={<Tabs value={tab} onChange={setTab} options={['Allokation', 'Vergleich', 'X-Ray', 'Rendite', 'Prognose', 'Gebühren & Steuern'] as const} />} />
+      <Top title={t('Analyse')} range={tab === 'Allokation'} lead={<Tabs value={tab} onChange={setTab} options={(['Allokation', 'Vergleich', 'X-Ray', 'Rendite', 'Prognose', 'Gebühren & Steuern'] as const).map(id => ({ id, label: t(id) }))} />} />
       {tab === 'Allokation' && (
         <div className="grid cols-73">
-          <Card title="Verteilung" action={<Tabs value={dim} onChange={setDim} options={DIMS} />}>
+          <Card title={t('Verteilung')} action={<Tabs value={dim} onChange={setDim} options={DIMS} />}>
             <DataTable rows={items} rowKey={x => x.key} initialSort="value" columns={[
               { key: 'name', label: DIMS.find(d => d.id === dim)!.label, align: 'left', value: x => label(x.key), render: x => <span className="tag"><i style={{ background: colorOf.get(x.key) }} />{dim === 'region' ? flag(x.key) + ' ' : ''}{label(x.key)}</span> },
-              { key: 'value', label: 'Wert', value: x => x.value, render: x => eur(x.value) },
-              { key: 'share', label: 'Anteil', value: x => x.value, render: x => <div className="bar-cell">{pct(total ? x.value / total : 0)}<span style={{ width: Math.max(2, (x.value / (items[0]?.value || 1)) * 40) }} /></div> },
-              { key: 'invested', label: 'Investiert', hideSm: true, value: x => perf.get(x.key)?.st.invested ?? -Infinity, render: x => { const g = perf.get(x.key)?.st; return g ? eur(g.invested) : ''; } },
-              { key: 'gain', label: 'Gewinn', value: x => perf.get(x.key)?.st.gain ?? -Infinity, render: x => { const g = perf.get(x.key)?.st; return g ? <span className={tone(g.gain)}>{signed(g.gain)}</span> : ''; } },
+              { key: 'value', label: t('Wert'), value: x => x.value, render: x => eur(x.value) },
+              { key: 'share', label: t('Anteil'), value: x => x.value, render: x => <div className="bar-cell">{pct(total ? x.value / total : 0)}<span style={{ width: Math.max(2, (x.value / (items[0]?.value || 1)) * 40) }} /></div> },
+              { key: 'invested', label: t('Investiert'), hideSm: true, value: x => perf.get(x.key)?.st.invested ?? -Infinity, render: x => { const g = perf.get(x.key)?.st; return g ? eur(g.invested) : ''; } },
+              { key: 'gain', label: t('Gewinn'), value: x => perf.get(x.key)?.st.gain ?? -Infinity, render: x => { const g = perf.get(x.key)?.st; return g ? <span className={tone(g.gain)}>{signed(g.gain)}</span> : ''; } },
               { key: 'twr', label: 'TTWROR', value: x => perf.get(x.key)?.st.twr ?? -Infinity, render: x => { const g = perf.get(x.key)?.st; return g ? <Delta percent={g.twr} /> : ''; } },
-              { key: 'irr', label: 'IZF', hideSm: true, value: x => { const v = perf.get(x.key)?.st.irr; return Number.isFinite(v) ? v! : -Infinity; }, render: x => { const g = perf.get(x.key)?.st; return g ? <span className={tone(g.irr)}>{pct(g.irr)}</span> : ''; } },
+              { key: 'irr', label: t('IZF'), hideSm: true, value: x => { const v = perf.get(x.key)?.st.irr; return Number.isFinite(v) ? v! : -Infinity; }, render: x => { const g = perf.get(x.key)?.st; return g ? <span className={tone(g.irr)}>{pct(g.irr)}</span> : ''; } },
             ]} />
-            <p className="notice" style={{ marginTop: 12 }}>Gewinn, TTWROR und IZF gelten für den gewählten Zeitraum und enthalten Dividenden sowie bereits verkaufte Positionen der Gruppe.{dim === 'region' || dim === 'sector' ? ' ETFs und Fonds zählen anteilig mit ihren heutigen Gewichten, auch für die Vergangenheit. Berechnet werden die 14 größten Gruppen.' : ''}</p>
-            {dim === 'tag' && s.tags.length === 0 && <p className="notice" style={{ marginTop: 12 }}>Noch keine Tags angelegt. Tags erstellst du unter „Portfolios & Ansichten“ und vergibst sie auf der Seite einer Position.</p>}
+            <p className="notice" style={{ marginTop: 12 }}>{t('Gewinn, TTWROR und IZF gelten für den gewählten Zeitraum und enthalten Dividenden sowie bereits verkaufte Positionen der Gruppe.')}{dim === 'region' || dim === 'sector' ? ' ' + t('ETFs und Fonds zählen anteilig mit ihren heutigen Gewichten, auch für die Vergangenheit. Berechnet werden die 14 größten Gruppen.') : ''}</p>
+            {dim === 'tag' && s.tags.length === 0 && <p className="notice" style={{ marginTop: 12 }}>{t('Noch keine Tags angelegt. Tags erstellst du unter „Portfolios & Ansichten“ und vergibst sie auf der Seite einer Position.')}</p>}
           </Card>
-          <Card title="Anteile">
+          <Card title={lang === 'de' ? 'Anteile' : 'Weights'}>
             <EChart option={donutOption(sl)} height={300} />
             <Legend items={sl.map(x => ({ name: x.name, color: x.color, value: pct(total ? x.value / total : 0) }))} />
           </Card>
-          <Card title="Weltkarte" className="span-all">
+          <Card title={t('Weltkarte')} className="span-all">
             <WorldMap items={regions} total={total} />
           </Card>
           {perfChart && perfChart.keys.length > 0 && (
-            <Card title={`Performance nach ${DIMS.find(d => d.id === dim)!.label}`} className="span-all">
-              <LineChart title={`Performance nach ${DIMS.find(d => d.id === dim)!.label}`} days={perfChart.days} series={perfChart.series} kind="pct" height={320} />
+            <Card title={t('Performance nach {dim}', { dim: DIMS.find(d => d.id === dim)!.label })} className="span-all">
+              <LineChart title={t('Performance nach {dim}', { dim: DIMS.find(d => d.id === dim)!.label })} days={perfChart.days} series={perfChart.series} kind="pct" height={320} />
               <Legend items={perfChart.keys.map((k, i) => ({ name: label(k), color: SERIES[i], value: signedPct(perf!.get(k)!.st.twr) }))} />
             </Card>
           )}
@@ -161,16 +162,16 @@ export default function Analysis() {
       {tab === 'Prognose' && <ForecastView />}
       {tab === 'Rendite' && (
         <div className="stack">
-          <Card title="Monatsrenditen (TTWROR)">
+          <Card title={t('Monatsrenditen (TTWROR)')}>
             <div className="table-wrap">
               <table className="heat">
-                <thead><tr><th>Jahr</th>{MONTHS.map(x => <th key={x}>{x}</th>)}<th>Jahr</th></tr></thead>
-                <tbody>{months.map(([y, row]) => <tr key={y}><td>{y}</td>{row.map((v, i) => v == null ? <td key={i} /> : <td key={i} className="cell" style={{ background: heat(i === 12 ? v / 3 : v) }} title={signedPct(v)}>{(v * 100).toFixed(1).replace('.', ',')}</td>)}</tr>)}</tbody>
+                <thead><tr><th>{t('Jahr')}</th>{MONTHS.map(x => <th key={x}>{x}</th>)}<th>{t('Jahr')}</th></tr></thead>
+                <tbody>{months.map(([y, row]) => <tr key={y}><td>{y}</td>{row.map((v, i) => v == null ? <td key={i} /> : <td key={i} className="cell" style={{ background: heat(i === 12 ? v / 3 : v) }} title={signedPct(v)}>{(v * 100).toFixed(1).replace('.', lang === 'de' ? ',' : '.')}</td>)}</tr>)}</tbody>
               </table>
             </div>
-            <Legend items={[{ name: 'Verlust', color: heat(-1) }, { name: 'unverändert', color: heat(0) }, { name: 'Gewinn', color: heat(1) }]} />
+            <Legend items={[{ name: t('Verlust'), color: heat(-1) }, { name: t('unverändert'), color: heat(0) }, { name: t('Gewinn'), color: heat(1) }]} />
           </Card>
-          <Card title="Jahresrenditen">
+          <Card title={t('Jahresrenditen')}>
             <EChart option={barOption([...months].reverse().map(x => x[0]), [{ name: 'TTWROR', data: [...months].reverse().map(x => Math.round((x[1][12] ?? 0) * 10000) / 100), color: SERIES[0] }], { fmt: v => signedPct(v / 100) })} height={260} />
           </Card>
         </div>
@@ -179,21 +180,21 @@ export default function Analysis() {
         <div className="stack">
           <Card>
             <div className="hero-stats">
-              <Stat label="Gebühren gesamt" value={eur(feeTotal)} sub={volume ? `${pct(feeTotal / volume)} des Handelsvolumens` : undefined} />
-              <Stat label="Steuern gesamt" value={eur(taxTotal)} sub="Erstattungen bereits abgezogen" />
-              <Stat label="Handelsvolumen" value={eur(volume)} />
+              <Stat label={t('Gebühren gesamt')} value={eur(feeTotal)} sub={volume ? t('{p} des Handelsvolumens', { p: pct(feeTotal / volume) }) : undefined} />
+              <Stat label={t('Steuern gesamt')} value={eur(taxTotal)} sub={t('Erstattungen bereits abgezogen')} />
+              <Stat label={t('Handelsvolumen')} value={eur(volume)} />
             </div>
           </Card>
           <div className="grid cols-2">
-            <Card title="Pro Jahr">
-              <EChart option={barOption(costs.map(c => c[0]), [{ name: 'Gebühren', data: costs.map(c => Math.round(c[1].fees * 100) / 100), color: SERIES[0] }, { name: 'Steuern', data: costs.map(c => Math.round(c[1].taxes * 100) / 100), color: SERIES[1] }])} height={280} />
-              <Legend items={[{ name: 'Gebühren', color: SERIES[0] }, { name: 'Steuern', color: SERIES[1] }]} />
+            <Card title={t('Pro Jahr')}>
+              <EChart option={barOption(costs.map(c => c[0]), [{ name: t('Gebühren'), data: costs.map(c => Math.round(c[1].fees * 100) / 100), color: SERIES[0] }, { name: t('Steuern'), data: costs.map(c => Math.round(c[1].taxes * 100) / 100), color: SERIES[1] }])} height={280} />
+              <Legend items={[{ name: t('Gebühren'), color: SERIES[0] }, { name: t('Steuern'), color: SERIES[1] }]} />
             </Card>
-            <Card title="Pro Position">
+            <Card title={t('Pro Position')}>
               <DataTable rows={byHolding.slice(0, 40)} rowKey={h => h.isin} initialSort="fees" columns={[
                 { key: 'name', label: 'Name', align: 'left', value: h => h.name },
-                { key: 'fees', label: 'Gebühren', value: h => h.fees, render: h => eur(h.fees) },
-                { key: 'taxes', label: 'Steuern', value: h => h.taxes, render: h => eur(h.taxes) },
+                { key: 'fees', label: t('Gebühren'), value: h => h.fees, render: h => eur(h.fees) },
+                { key: 'taxes', label: t('Steuern'), value: h => h.taxes, render: h => eur(h.taxes) },
               ]} />
             </Card>
           </div>
@@ -205,15 +206,15 @@ export default function Analysis() {
 
 function Dist({ title, items, total, flags }: { title: string; items: { key: string; value: number }[]; total: number; flags?: boolean }) {
   const [all, setAll] = useState(false);
-  const sl = slices(items);
+  const sl = slices(items, td);
   return (
-    <Card title={title} action={items.length > 8 ? <button className="chip" onClick={() => setAll(v => !v)}>{all ? 'Weniger' : `Alle ${items.length}`}</button> : undefined}>
+    <Card title={title} action={items.length > 8 ? <button className="chip" onClick={() => setAll(v => !v)}>{all ? t('Weniger') : t('Alle {n}', { n: items.length })}</button> : undefined}>
       <EChart option={donutOption(sl)} height={180} />
       <div style={{ marginTop: 8 }}>
         <DataTable rows={all ? items : items.slice(0, 8)} rowKey={x => x.key} initialSort="value" columns={[
-          { key: 'name', label: title, align: 'left', value: x => x.key, render: x => { const i = items.indexOf(x); return <span className="tag"><i style={{ background: i < (items.length > 8 ? 7 : 8) ? SERIES[i] : '#75746f' }} />{flags ? flag(x.key) + ' ' : ''}{x.key}</span>; } },
-          { key: 'value', label: 'Wert', value: x => x.value, render: x => eur(x.value) },
-          { key: 'share', label: 'Anteil', value: x => x.value, render: x => pct(total ? x.value / total : 0) },
+          { key: 'name', label: title, align: 'left', value: x => td(x.key), render: x => { const i = items.indexOf(x); return <span className="tag"><i style={{ background: i < (items.length > 8 ? 7 : 8) ? SERIES[i] : '#75746f' }} />{flags ? flag(x.key) + ' ' : ''}{td(x.key)}</span>; } },
+          { key: 'value', label: t('Wert'), value: x => x.value, render: x => eur(x.value) },
+          { key: 'share', label: t('Anteil'), value: x => x.value, render: x => pct(total ? x.value / total : 0) },
         ]} />
       </div>
     </Card>
@@ -229,11 +230,12 @@ function XrayView() {
   useEffect(() => { api<FundHoldings>('/holdings').then(setFull).catch(() => {}); }, []);
   const x = useMemo(() => xray(s.model.holdings.filter(h => h.shares > 0), full), [s.model, full]);
   const needle = q.trim().toLowerCase();
+  const nameOf = (p: { name: string; rest?: boolean }) => (p.rest ? td(p.name) : p.name);
   const [sort, setSort] = useState<{ key: 'name' | 'direct' | 'via' | 'total'; dir: 1 | -1 }>({ key: 'total', dir: -1 });
   const rows = useMemo(() => {
     const val = (p: (typeof x.positions)[number]) => (sort.key === 'direct' ? p.direct : sort.key === 'via' ? p.total - p.direct : p.total);
-    return x.positions.filter(p => !needle || p.name.toLowerCase().includes(needle) || p.key.toLowerCase().includes(needle))
-      .sort((a, b) => (sort.key === 'name' ? a.name.localeCompare(b.name, 'de') : val(a) - val(b)) * sort.dir);
+    return x.positions.filter(p => !needle || nameOf(p).toLowerCase().includes(needle) || p.key.toLowerCase().includes(needle))
+      .sort((a, b) => (sort.key === 'name' ? nameOf(a).localeCompare(nameOf(b), locale) : val(a) - val(b)) * sort.dir);
   }, [x, needle, sort]);
   const head = (key: typeof sort.key, text: string, left = false) => (
     <th className={left ? 'left' : ''} aria-sort={sort.key === key ? (sort.dir > 0 ? 'ascending' : 'descending') : undefined}>
@@ -248,40 +250,40 @@ function XrayView() {
     <div className="stack">
       <Card>
         <div className="hero-stats">
-          <Stat label="Einzeltitel im Portfolio" value={named.length.toLocaleString('de-DE')} sub={`${overlap} davon hältst du auch direkt`} />
-          <Stat label="Größte 10 Titel" value={pct(x.total ? top10 / x.total : 0)} sub="Klumpenrisiko" />
-          <Stat label="Über Fonds gehalten" value={eur(x.fundValue)} sub={`${pct(x.fundValue ? x.namedValue / x.fundValue : 0)} davon Einzeltiteln zugeordnet`} />
-          <Stat label="Fonds mit vollständiger Liste" value={`${x.complete.length} von ${x.complete.length + x.partial.length}`} sub={Number.isFinite(oldest) ? `Stand ab ${day(new Date(oldest).toISOString())}` : undefined} />
+          <Stat label={t('Einzeltitel im Portfolio')} value={named.length.toLocaleString(locale)} sub={t('{n} davon hältst du auch direkt', { n: overlap })} />
+          <Stat label={t('Größte 10 Titel')} value={pct(x.total ? top10 / x.total : 0)} sub={t('Klumpenrisiko')} />
+          <Stat label={t('Über Fonds gehalten')} value={eur(x.fundValue)} sub={t('{p} davon Einzeltiteln zugeordnet', { p: pct(x.fundValue ? x.namedValue / x.fundValue : 0) })} />
+          <Stat label={t('Fonds mit vollständiger Liste')} value={t('{a} von {b}', { a: x.complete.length, b: x.complete.length + x.partial.length })} sub={Number.isFinite(oldest) ? t('Stand ab {date}', { date: day(new Date(oldest).toISOString()) }) : undefined} />
         </div>
-        {x.partial.length > 0 && <p className="notice" style={{ marginTop: 14 }}>Nur mit den zehn größten Titeln durchleuchtet: {x.partial.join(', ')}. Der Rest dieser Fonds steht als „Übrige Titel“ in der Liste.</p>}
+        {x.partial.length > 0 && <p className="notice" style={{ marginTop: 14 }}>{t('Nur mit den zehn größten Titeln durchleuchtet: {funds}. Der Rest dieser Fonds steht als „Übrige Titel“ in der Liste.', { funds: x.partial.join(', ') })}</p>}
       </Card>
-      <Card title={`Einzeltitel (${rows.length})`} action={<input placeholder="Titel oder ISIN suchen" value={q} onChange={e => { setQ(e.target.value); setShown(40); }} style={{ width: 220 }} />}>
+      <Card title={t('Einzeltitel ({n})', { n: rows.length })} action={<input placeholder={t('Titel oder ISIN suchen')} value={q} onChange={e => { setQ(e.target.value); setShown(40); }} style={{ width: 220 }} />}>
         <div className="table-wrap">
           <table>
-            <thead><tr>{head('name', 'Titel', true)}{head('direct', 'Direkt')}{head('via', 'Über Fonds')}{head('total', 'Gesamt')}{head('total', 'Anteil')}</tr></thead>
+            <thead><tr>{head('name', t('Titel'), true)}{head('direct', t('Direkt'))}{head('via', t('Über Fonds'))}{head('total', t('Gesamt'))}{head('total', t('Anteil'))}</tr></thead>
             <tbody>
               {rows.slice(0, shown).map(p => {
                 const viaSum = p.total - p.direct;
                 return [
                   <tr key={p.key} className={p.via.length ? 'clickable' : ''} onClick={() => p.via.length && setOpenKey(k => (k === p.key ? undefined : p.key))}>
-                    <td className="left"><div className="name-cell"><Avatar name={p.name} isin={p.rest || p.key.startsWith('NAME-') ? '' : p.key} /><div><b style={{ fontWeight: p.direct ? 600 : 450 }}>{p.name}</b><small>{p.rest ? 'nicht aufgeschlüsselt' : p.key.startsWith('NAME-') ? '' : p.key.replace('CRYPTO-', '')}{p.via.length > 0 && !p.rest ? ` · in ${p.via.length} Fonds` : ''}</small></div></div></td>
+                    <td className="left"><div className="name-cell"><Avatar name={p.name} isin={p.rest || p.key.startsWith('NAME-') ? '' : p.key} /><div><b style={{ fontWeight: p.direct ? 600 : 450 }}>{nameOf(p)}</b><small>{p.rest ? t('nicht aufgeschlüsselt') : p.key.startsWith('NAME-') ? '' : p.key.replace('CRYPTO-', '')}{p.via.length > 0 && !p.rest ? ' · ' + (p.via.length === 1 ? t('in 1 Fonds') : t('in {n} Fonds', { n: p.via.length })) : ''}</small></div></div></td>
                     <td className="num">{p.direct ? eur(p.direct) : <span className="muted">·</span>}</td>
                     <td className="num">{viaSum > 0.004 ? eur(viaSum) : <span className="muted">·</span>}</td>
                     <td className="num"><b>{eur(p.total)}</b></td>
                     <td className="num"><div className="bar-cell">{pct(x.total ? p.total / x.total : 0)}<span style={{ width: Math.max(2, (p.total / (x.positions[0]?.total || 1)) * 64) }} /></div></td>
                   </tr>,
-                  openKey === p.key && [...p.via].sort((a, b) => b.value - a.value).map(v => <tr key={p.key + v.fund}><td className="left muted" style={{ paddingLeft: 18 }}>über {v.fund}</td><td /><td className="num muted">{eur(v.value)}</td><td /><td className="num muted">{pct(p.total ? v.value / p.total : 0)} des Titels</td></tr>),
+                  openKey === p.key && [...p.via].sort((a, b) => b.value - a.value).map(v => <tr key={p.key + v.fund}><td className="left muted" style={{ paddingLeft: 18 }}>{t('über {fund}', { fund: v.fund })}</td><td /><td className="num muted">{eur(v.value)}</td><td /><td className="num muted">{t('{p} des Titels', { p: pct(p.total ? v.value / p.total : 0) })}</td></tr>),
                 ];
               })}
             </tbody>
           </table>
         </div>
-        {rows.length > shown && <div style={{ textAlign: 'center', marginTop: 12 }}><button className="btn" onClick={() => setShown(n => n + 200)}>Weitere anzeigen ({rows.length - shown})</button></div>}
+        {rows.length > shown && <div style={{ textAlign: 'center', marginTop: 12 }}><button className="btn" onClick={() => setShown(n => n + 200)}>{t('Weitere anzeigen ({n})', { n: rows.length - shown })}</button></div>}
       </Card>
       <div className="grid cols-3">
-        <Dist title="Länder" items={x.countries} total={x.total} flags />
-        <Dist title="Branchen" items={x.sectors} total={x.total} />
-        <Dist title="Währungen" items={x.currencies} total={x.total} />
+        <Dist title={t('Länder')} items={x.countries} total={x.total} flags />
+        <Dist title={t('Branchen')} items={x.sectors} total={x.total} />
+        <Dist title={t('Währungen')} items={x.currencies} total={x.total} />
       </div>
     </div>
   );
@@ -308,38 +310,38 @@ function ForecastView() {
     return { days, low, high, paid: days.map((_, i) => Math.round(value + S * i)), a: run(low), b: run(r), c: run(high) };
   }, [value, S, r, N, s.today]);
   const series = useMemo(() => [
-    { name: `Optimistisch (${pct(data.high)})`, data: data.c, color: SERIES[2] },
-    { name: `Erwartet (${pct(r)})`, data: data.b, color: SERIES[0] },
-    { name: `Vorsichtig (${pct(data.low)})`, data: data.a, color: SERIES[1] },
-    { name: 'Heutiger Wert plus Einzahlungen', data: data.paid, color: '#8b8a83', dashed: true },
+    { name: t('Optimistisch ({p})', { p: pct(data.high) }), data: data.c, color: SERIES[2] },
+    { name: t('Erwartet ({p})', { p: pct(r) }), data: data.b, color: SERIES[0] },
+    { name: t('Vorsichtig ({p})', { p: pct(data.low) }), data: data.a, color: SERIES[1] },
+    { name: t('Heutiger Wert plus Einzahlungen'), data: data.paid, color: '#8b8a83', dashed: true },
   ], [data, r]);
   const marks = [1, 5, 10, 15, 20, 25, 30].filter(y => y <= N);
   const yieldNow = useMemo(() => { let d = 0; for (let i = Math.max(0, n - 365); i < n; i++) d += m.dividends[i]; return value ? d / value : 0; }, [m, n, value]);
   return (
     <div className="stack">
-      <Card title="Annahmen" action={<Tabs value={years} onChange={setYears} options={[{ id: '10', label: '10 Jahre' }, { id: '20', label: '20 Jahre' }, { id: '30', label: '30 Jahre' }]} />}>
+      <Card title={t('Annahmen')} action={<Tabs value={years} onChange={setYears} options={[{ id: '10', label: t('10 Jahre') }, { id: '20', label: t('20 Jahre') }, { id: '30', label: t('30 Jahre') }]} />}>
         <div className="form" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', alignItems: 'end' }}>
-          <label>Sparrate pro Monat in Euro<input inputMode="decimal" value={rate} onChange={e => setRate(e.target.value)} /></label>
-          <label>Erwartete Rendite pro Jahr in Prozent<input inputMode="decimal" value={ret} onChange={e => setRet(e.target.value)} /></label>
-          <button className="btn" onClick={save}>Annahmen merken</button>
+          <label>{t('Sparrate pro Monat in Euro')}<input inputMode="decimal" value={rate} onChange={e => setRate(e.target.value)} /></label>
+          <label>{t('Erwartete Rendite pro Jahr in Prozent')}<input inputMode="decimal" value={ret} onChange={e => setRet(e.target.value)} /></label>
+          <button className="btn" onClick={save}>{t('Annahmen merken')}</button>
         </div>
-        <p className="notice" style={{ marginTop: 12 }}>Vorbelegt ist deine durchschnittliche Netto-Einzahlung der letzten zwölf Monate ({eur(lastYear)} pro Monat). Dein Depot hat bisher {pct(rangeStatsAll(m))} pro Jahr gebracht (IZF). Gerechnet wird ohne Inflation, Steuern und Kosten, mit gleichbleibender Rendite. Die Spanne zeigt drei Prozentpunkte mehr und weniger.</p>
+        <p className="notice" style={{ marginTop: 12 }}>{t('Vorbelegt ist deine durchschnittliche Netto-Einzahlung der letzten zwölf Monate ({avg} pro Monat). Dein Depot hat bisher {irr} pro Jahr gebracht (IZF). Gerechnet wird ohne Inflation, Steuern und Kosten, mit gleichbleibender Rendite. Die Spanne zeigt drei Prozentpunkte mehr und weniger.', { avg: eur(lastYear), irr: pct(rangeStatsAll(m)) })}</p>
       </Card>
-      <Card title={`Vermögen in ${N} Jahren`}>
+      <Card title={t('Vermögen in {n} Jahren', { n: N })}>
         <div className="hero-stats" style={{ marginBottom: 14 }}>
-          <Stat big label={`Erwartet im Jahr ${+s.today.slice(0, 4) + N}`} value={eur0(data.b[data.b.length - 1])} sub={`davon eingezahlt ${eur0(data.paid[data.paid.length - 1])}`} />
-          <Stat label="Vorsichtig" value={eur0(data.a[data.a.length - 1])} />
-          <Stat label="Optimistisch" value={eur0(data.c[data.c.length - 1])} />
-          <Stat label="Dividenden pro Jahr dann" value={eur(data.b[data.b.length - 1] * yieldNow)} sub={`bei heutiger Rendite von ${pct(yieldNow)}`} />
+          <Stat big label={t('Erwartet im Jahr {year}', { year: +s.today.slice(0, 4) + N })} value={eur0(data.b[data.b.length - 1])} sub={t('davon eingezahlt {v}', { v: eur0(data.paid[data.paid.length - 1]) })} />
+          <Stat label={t('Vorsichtig')} value={eur0(data.a[data.a.length - 1])} />
+          <Stat label={t('Optimistisch')} value={eur0(data.c[data.c.length - 1])} />
+          <Stat label={t('Dividenden pro Jahr dann')} value={eur(data.b[data.b.length - 1] * yieldNow)} sub={t('bei heutiger Rendite von {p}', { p: pct(yieldNow) })} />
         </div>
-        <LineChart title="Vermögensprognose" days={data.days} series={series} kind="eur" height={340} />
+        <LineChart title={t('Vermögensprognose')} days={data.days} series={series} kind="eur" height={340} />
         <Legend items={series.map(x => ({ name: x.name, color: x.color }))} />
       </Card>
-      <Card title="Meilensteine">
+      <Card title={t('Meilensteine')}>
         <div className="table-wrap">
           <table>
-            <thead><tr><th className="left">In</th><th>Vorsichtig</th><th>Erwartet</th><th>Optimistisch</th><th className="hide-sm">Eingezahlt</th><th className="hide-sm">Dividenden pro Monat</th></tr></thead>
-            <tbody>{marks.map(y => <tr key={y}><td className="left">{y} {y === 1 ? 'Jahr' : 'Jahren'}</td><td className="num">{eur0(data.a[y * 12])}</td><td className="num"><b>{eur0(data.b[y * 12])}</b></td><td className="num">{eur0(data.c[y * 12])}</td><td className="num hide-sm">{eur0(data.paid[y * 12])}</td><td className="num hide-sm">{eur((data.b[y * 12] * yieldNow) / 12)}</td></tr>)}</tbody>
+            <thead><tr><th className="left">In</th><th>{t('Vorsichtig')}</th><th>{t('Erwartet')}</th><th>{t('Optimistisch')}</th><th className="hide-sm">{t('Eingezahlt')}</th><th className="hide-sm">{t('Dividenden pro Monat')}</th></tr></thead>
+            <tbody>{marks.map(y => <tr key={y}><td className="left">{y === 1 ? t('{n} Jahr', { n: y }) : t('{n} Jahren', { n: y })}</td><td className="num">{eur0(data.a[y * 12])}</td><td className="num"><b>{eur0(data.b[y * 12])}</b></td><td className="num">{eur0(data.c[y * 12])}</td><td className="num hide-sm">{eur0(data.paid[y * 12])}</td><td className="num hide-sm">{eur((data.b[y * 12] * yieldNow) / 12)}</td></tr>)}</tbody>
           </table>
         </div>
       </Card>

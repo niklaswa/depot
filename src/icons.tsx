@@ -31,22 +31,23 @@ export const Glyph = ({ name, className = 'glyph' }: { name: GlyphName; classNam
 
 export type Tint = 'blue' | 'green' | 'orange' | 'amber' | 'purple' | 'pink';
 
+// Titles arrive in the current language, so every row lists the German and the English words.
 const BY_TITLE: [RegExp, GlyphName, Tint][] = [
-  [/kontostand|umsätze|bankkonto|verbundene/i, 'wallet', 'blue'],
-  [/sicherung|synchronisieren/i, 'refresh', 'green'],
-  [/kalender|nächste/i, 'calendar', 'blue'],
-  [/dividend|zahlung/i, 'coin', 'green'],
-  [/steuer|freistellung|verlust|gebühr|verbrauch/i, 'percent', 'amber'],
-  [/allokation|verteilung|anteile|branchen|einzeltitel/i, 'pie', 'purple'],
-  [/vergleich|pro jahr|pro position|nach position|renditen/i, 'bars', 'pink'],
+  [/kontostand|umsätze|bankkonto|verbundene|balance|transactions|bank account|connected/i, 'wallet', 'blue'],
+  [/sicherung|synchronisieren|backup|sync/i, 'refresh', 'green'],
+  [/kalender|nächste|calendar|upcoming|next/i, 'calendar', 'blue'],
+  [/dividend|zahlung|payment|payout/i, 'coin', 'green'],
+  [/steuer|freistellung|verlust|gebühr|verbrauch|tax|exemption|loss|fee|used|usage/i, 'percent', 'amber'],
+  [/allokation|verteilung|anteile|branchen|einzeltitel|allocation|breakdown|distribution|weights|sectors|individual|single stocks|underlying/i, 'pie', 'purple'],
+  [/vergleich|pro jahr|pro position|nach position|renditen|comparison|compare|per year|by year|per position|by position|returns/i, 'bars', 'pink'],
   [/mover/i, 'pulse', 'green'],
-  [/rendite|performance|entwicklung|kurs|vermögen|gewinn|hebeln/i, 'trend', 'blue'],
-  [/aktivität|position|buchung/i, 'list', 'orange'],
-  [/portfolio|ansicht/i, 'folder', 'blue'],
+  [/rendite|performance|entwicklung|kurs|vermögen|gewinn|hebeln|return|price|wealth|net worth|assets|gain|levers|leverage/i, 'trend', 'blue'],
+  [/aktivität|position|buchung|activit|holding|booking|entries/i, 'list', 'orange'],
+  [/portfolio|ansicht|view/i, 'folder', 'blue'],
   [/tags/i, 'tag', 'pink'],
   [/import|pdf|parqet/i, 'download', 'blue'],
-  [/meilenstein/i, 'flag', 'amber'],
-  [/annahmen|planung/i, 'sliders', 'purple'],
+  [/meilenstein|milestone/i, 'flag', 'amber'],
+  [/annahmen|planung|assumptions|planning/i, 'sliders', 'purple'],
 ];
 
 /** Picks the header glyph of a card from its title, so every card gets one without naming it. */

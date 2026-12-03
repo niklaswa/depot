@@ -52,11 +52,11 @@ struct HoldingDetailView: View {
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text(b.flatMap { i in grid.map { Fmt.day($0.date(i)) } } ?? "Kurs").font(.subheadline).foregroundStyle(Color.soft)
+                Text(b.flatMap { i in grid.map { Fmt.day($0.date(i)) } } ?? L("Kurs")).font(.subheadline).foregroundStyle(Color.soft)
                 Text(Fmt.eur(price)).font(.system(size: 36, weight: .bold, design: .rounded)).monospacedDigit().contentTransition(.numericText(value: price))
                 HStack(spacing: 10) {
                     ChangePill(value: change, text: Fmt.signedPct(change))
-                    Text(range == .max ? "seit Kauf" : range.rawValue).font(.subheadline).foregroundStyle(Color.faint)
+                    Text(range == .max ? L("seit Kauf") : range.label).font(.subheadline).foregroundStyle(Color.faint)
                 }
             }
         }

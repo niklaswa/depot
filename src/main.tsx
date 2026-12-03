@@ -8,6 +8,7 @@ import { ask, confirmAction, Feedback, toast } from './feedback';
 import { registerServiceWorker } from './offline';
 import { applyTheme, currentTheme, isCockpit, ThemeFx, THEMES } from './theme';
 import { Glyph, type GlyphName } from './icons';
+import { lang, locale, setLang, t } from './i18n';
 import Dashboard from './pages/Dashboard';
 import Analysis from './pages/Analysis';
 import Activities from './pages/Activities';
@@ -23,10 +24,10 @@ import Bank from './pages/Bank';
 
 const NAV = [
   { path: '/', label: 'Dashboard', short: 'Dashboard' },
-  { path: '/analyse', label: 'Analyse', short: 'Analyse' },
-  { path: '/aktivitaeten', label: 'Aktivitäten', short: 'Aktivitäten' },
-  { path: '/dividenden', label: 'Dividenden', short: 'Dividenden' },
-  { path: '/steuern', label: 'Steuern', short: 'Steuern' },
+  { path: '/analyse', label: t('Analyse'), short: t('Analyse') },
+  { path: '/aktivitaeten', label: t('Aktivitäten'), short: t('Aktivitäten') },
+  { path: '/dividenden', label: t('Dividenden'), short: t('Dividenden') },
+  { path: '/steuern', label: t('Steuern'), short: t('Steuern') },
 ];
 /** The bank page exists for the owner only, see the bank routes of the worker. */
 let bankOpen = false;
@@ -34,9 +35,9 @@ const nav2 = () => (bankOpen ? NAV2 : NAV2.filter(n => n.path !== '/konto'));
 /** Tapping the entry of the page you are already on jumps back to the top. */
 const toTop = (path: string) => () => { if ((location.hash.slice(1) || '/') === path) window.scrollTo({ top: 0, behavior: 'smooth' }); };
 const NAV2 = [
-  { path: '/portfolios', label: 'Portfolios & Ansichten', short: 'Ansichten' },
+  { path: '/portfolios', label: t('Portfolios & Ansichten'), short: t('Ansichten') },
   { path: '/watchlists', label: 'Watchlists', short: 'Watchlists' },
-  { path: '/konto', label: 'Bankkonto', short: 'Konto' },
+  { path: '/konto', label: t('Bankkonto'), short: t('Konto') },
   { path: '/import', label: 'Import', short: 'Import' },
 ];
 
@@ -51,7 +52,12 @@ function useRoute() {
 }
 
 const Logo = () => (
-  <svg viewBox="0 0 32 32" aria-hidden><rect width="32" height="32" rx="8" fill="#3987e5" /><path d="M7 21l6-7 4 4 8-9" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>
+  <svg viewBox="0 0 32 32" aria-hidden>
+    <rect width="32" height="32" rx="8" fill="#102444" />
+    <path className="d" d="M9.5 6.5h6a9.5 9.5 0 0 1 0 19h-6a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1z" fill="#fff" />
+    <path className="cut" d="M5.5 22.5l7-5 3.8 2.5L27 9.5" fill="none" stroke="#102444" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+    <path className="line" d="M5.5 22.5l7-5 3.8 2.5L27 9.5" fill="none" stroke="#3ecf8e" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
 );
 
 export function FilterBar() {
@@ -72,8 +78,8 @@ export function FilterBar() {
   const active = !!(f.portfolios?.length || f.types?.length || f.tags?.length || f.isins?.length);
   const sameView = s.views.find(v => JSON.stringify(v.filter) === JSON.stringify(f));
   const saveView = async () => {
-    const name = await ask('Ansicht speichern', 'Name der Ansicht');
-    if (name) s.saveDoc('view', newId(), { name, filter: f }).then(() => toast('Ansicht gespeichert'));
+    const name = await ask(t('Ansicht speichern'), t('Name der Ansicht'));
+    if (name) s.saveDoc('view', newId(), { name, filter: f }).then(() => toast(t('Ansicht gespeichert')));
   };
   return (
     <>
@@ -81,11 +87,11 @@ export function FilterBar() {
         <button className={'chip' + (active ? ' on' : '')} onClick={() => setOpen(o => !o)}>{sameView ? sameView.name : 'Filter'} ▾</button>
         {open && (
           <div className="menu-pop">
-            {s.views.length > 0 && <h3>Ansichten</h3>}
+            {s.views.length > 0 && <h3>{t('Ansichten')}</h3>}
             {s.views.map(v => <button key={v.id} className={sameView?.id === v.id ? 'on' : ''} onClick={() => { s.setFilter(v.filter); setOpen(false); }}>{v.name}</button>)}
             <h3>Portfolios</h3>
             {s.portfolios.map(p => <button key={p.id} className={f.portfolios?.includes(p.id) ? 'on' : ''} onClick={() => toggle('portfolios', p.id)}><BrandIcon icon={p.icon} name={p.name} />{p.name}</button>)}
-            <h3>Assetklassen</h3>
+            <h3>{t('Assetklassen')}</h3>
             {types.map(t => <button key={t} className={f.types?.includes(t) ? 'on' : ''} onClick={() => toggle('types', t)}>{TYPE_LABEL[t]}</button>)}
             {s.tags.length > 0 && <h3>Tags</h3>}
             {s.tags.map(t => <button key={t.id} className={f.tags?.includes(t.id) ? 'on' : ''} onClick={() => toggle('tags', t.id)}><i style={{ width: 8, height: 8, borderRadius: 4, background: SERIES[t.color % 8] }} />{t.name}</button>)}
@@ -95,23 +101,25 @@ export function FilterBar() {
       {f.portfolios?.map(id => <button key={id} className="chip on" onClick={() => toggle('portfolios', id)}>{(p => <>{p && <BrandIcon icon={p.icon} name={p.name} />}{p?.name ?? id}</>)(s.portfolios.find(p => p.id === id))}<span className="x">✕</span></button>)}
       {f.types?.map(id => <button key={id} className="chip on" onClick={() => toggle('types', id)}>{TYPE_LABEL[id]}<span className="x">✕</span></button>)}
       {f.tags?.map(id => <button key={id} className="chip on" onClick={() => toggle('tags', id)}>{s.tags.find(t => t.id === id)?.name ?? id}<span className="x">✕</span></button>)}
-      {f.isins?.length ? <button className="chip on" onClick={() => s.setFilter({ ...f, isins: [] })}>{f.isins.length} Positionen<span className="x">✕</span></button> : null}
-      {active && !sameView && <button className="chip" onClick={saveView}>Als Ansicht speichern</button>}
-      {active && <button className="chip" onClick={() => s.setFilter({})}>Zurücksetzen</button>}
+      {f.isins?.length ? <button className="chip on" onClick={() => s.setFilter({ ...f, isins: [] })}>{f.isins.length === 1 ? t('{n} Position', { n: 1 }) : t('{n} Positionen', { n: f.isins.length })}<span className="x">✕</span></button> : null}
+      {active && !sameView && <button className="chip" onClick={saveView}>{t('Als Ansicht speichern')}</button>}
+      {active && <button className="chip" onClick={() => s.setFilter({})}>{t('Zurücksetzen')}</button>}
     </>
   );
 }
 
 const SUBS: Record<string, string> = {
-  Analyse: 'Allokation, Rendite und Prognose deines Depots.',
-  'Aktivitäten': 'Alle Käufe, Verkäufe und Ausschüttungen.',
-  Dividenden: 'Ausschüttungen pro Monat und Jahr und was als Nächstes kommt.',
-  Steuern: 'Freistellungsauftrag, Verlusttöpfe und steuerrelevante Buchungen.',
-  'Portfolios & Ansichten': 'Portfolios, Tags und gespeicherte Ansichten verwalten.',
-  Watchlists: 'Wertpapiere, die du im Auge behältst.',
-  Import: 'Abrechnungen als PDF einlesen oder aus Parqet übernehmen.',
+  [t('Analyse')]: t('Allokation, Rendite und Prognose deines Depots.'),
+  [t('Aktivitäten')]: t('Alle Käufe, Verkäufe und Ausschüttungen.'),
+  [t('Dividenden')]: t('Ausschüttungen pro Monat und Jahr und was als Nächstes kommt.'),
+  [t('Steuern')]: t('Freistellungsauftrag, Verlusttöpfe und steuerrelevante Buchungen.'),
+  [t('Portfolios & Ansichten')]: t('Portfolios, Tags und gespeicherte Ansichten verwalten.'),
+  Watchlists: t('Wertpapiere, die du im Auge behältst.'),
+  Import: t('Abrechnungen als PDF einlesen oder aus Parqet übernehmen.'),
 };
-const todayLine = () => new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+/** The range ids stay German (they are stored), only their labels follow the language. */
+const RANGE_OPTIONS = RANGES.map(id => ({ id, label: t(id) }));
+const todayLine = () => new Date().toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
 
 /** Page header. The cockpit layout shows a large heading that scrolls away and keeps only the controls sticky. */
 export function Top({ title, eyebrow, sub, lead, range = true, filter = true, children }: { title: string; eyebrow?: string; sub?: string; /** Controls that stay at the left, so they do not move when the range switch comes and goes. */ lead?: ReactNode; range?: boolean; filter?: boolean; children?: ReactNode }) {
@@ -123,7 +131,7 @@ export function Top({ title, eyebrow, sub, lead, range = true, filter = true, ch
       {filter && <FilterBar />}
       <div className="spacer" />
       {children}
-      {range && <Tabs value={s.range} onChange={s.setRange} options={RANGES} />}
+      {range && <Tabs value={s.range} onChange={s.setRange} options={RANGE_OPTIONS} />}
     </>
   );
   if (!cockpit) return <div className="topbar"><h1>{title}</h1>{controls}</div>;
@@ -138,11 +146,11 @@ export function Top({ title, eyebrow, sub, lead, range = true, filter = true, ch
 
 /** Jumps to a holding by name, ISIN or WKN. Cmd or Ctrl with K puts the cursor here. */
 const openSearch = () => window.dispatchEvent(new Event('depot:search'));
-const SEARCH_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Strg K';
+const SEARCH_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : t('Strg K');
 
 /** Sidebar entry of the quick search; the search itself is the palette below. */
 function QuickSearch() {
-  return <button type="button" className="side-search" onClick={openSearch}><Glyph name="search" /><span>Suchen …</span><kbd>{SEARCH_KEY}</kbd></button>;
+  return <button type="button" className="side-search" onClick={openSearch}><Glyph name="search" /><span>{t('Suchen …')}</span><kbd>{SEARCH_KEY}</kbd></button>;
 }
 
 interface PaletteItem { key: string; group: string; name: string; sub: string; right?: ReactNode; isin?: string; icon?: GlyphName; path: string }
@@ -167,25 +175,25 @@ function Palette() {
   const match = (...parts: (string | undefined)[]) => !needle || parts.some(x => x?.toLowerCase().includes(needle));
   const held = s.all.holdings.filter(h => match(h.name, h.isin, h.inst?.wkn)).sort((x, y) => y.value - x.value || y.lastDate.localeCompare(x.lastDate));
   const items: PaletteItem[] = held.slice(0, needle ? 12 : 7).map(h => ({
-    key: h.isin, group: 'Positionen', name: h.name, sub: `${TYPE_ONE[h.type]} · ${h.isin.replace('CRYPTO-', '')}`, isin: h.isin, path: '/h/' + encodeURIComponent(h.isin),
-    right: h.shares > 0 ? <><b className="num">{eur(h.value)}</b><small className={'num ' + tone(h.unrealized)}>{signedPct(h.cost ? h.unrealized / h.cost : 0)}</small></> : <small>verkauft</small>,
+    key: h.isin, group: t('Positionen'), name: h.name, sub: `${TYPE_ONE[h.type]} · ${h.isin.replace('CRYPTO-', '')}`, isin: h.isin, path: '/h/' + encodeURIComponent(h.isin),
+    right: h.shares > 0 ? <><b className="num">{eur(h.value)}</b><small className={'num ' + tone(h.unrealized)}>{signedPct(h.cost ? h.unrealized / h.cost : 0)}</small></> : <small>{t('verkauft')}</small>,
   }));
   if (needle) {
     for (const [isin, inst] of s.instruments) {
       if (s.all.byIsin.has(isin) || !s.prices[isin]?.length || !match(inst.name, isin, inst.wkn)) continue;
-      items.push({ key: isin, group: 'Beobachtet', name: inst.name, sub: `${TYPE_ONE[inst.type] ?? 'Wertpapier'} · ${isin.replace('CRYPTO-', '')}`, isin, path: '/h/' + encodeURIComponent(isin) });
+      items.push({ key: isin, group: t('Beobachtet'), name: inst.name, sub: `${TYPE_ONE[inst.type] ?? t('Wertpapier')} · ${isin.replace('CRYPTO-', '')}`, isin, path: '/h/' + encodeURIComponent(isin) });
       if (items.length >= 18) break;
     }
   }
-  for (const n of [...NAV, ...nav2()]) if (match(n.label)) items.push({ key: n.path, group: 'Seiten', name: n.label, sub: 'Seite öffnen', icon: OUTLINE[n.path], path: n.path });
+  for (const n of [...NAV, ...nav2()]) if (match(n.label)) items.push({ key: n.path, group: t('Seiten'), name: n.label, sub: t('Seite öffnen'), icon: OUTLINE[n.path], path: n.path });
   const cur = Math.min(at, items.length - 1);
   const pick = (it?: PaletteItem) => { if (!it) return; location.hash = it.path; setOpen(false); };
   return (
     <div className="modal-backdrop palette-backdrop" onMouseDown={e => e.target === e.currentTarget && setOpen(false)}>
-      <div className="palette" role="dialog" aria-label="Schnellsuche">
+      <div className="palette" role="dialog" aria-label={t('Schnellsuche')}>
         <div className="palette-input">
           <Glyph name="search" />
-          <input autoFocus value={q} placeholder="Position oder Seite suchen" aria-label="Suchen" onChange={e => { setQ(e.target.value); setAt(0); }}
+          <input autoFocus value={q} placeholder={t('Position oder Seite suchen')} aria-label={t('Suchen')} onChange={e => { setQ(e.target.value); setAt(0); }}
             onKeyDown={e => {
               if (e.key === 'ArrowDown') { e.preventDefault(); setAt(Math.min(cur + 1, items.length - 1)); }
               else if (e.key === 'ArrowUp') { e.preventDefault(); setAt(Math.max(cur - 1, 0)); }
@@ -205,9 +213,9 @@ function Palette() {
               </button>
             </div>
           ))}
-          {items.length === 0 && <p className="palette-none">Nichts gefunden für „{q.trim()}“</p>}
+          {items.length === 0 && <p className="palette-none">{t('Nichts gefunden für „{q}“', { q: q.trim() })}</p>}
         </div>
-        <div className="palette-foot"><span><kbd>↑</kbd><kbd>↓</kbd>wählen</span><span><kbd>↵</kbd>öffnen</span><span><kbd>{SEARCH_KEY}</kbd>schließen</span></div>
+        <div className="palette-foot"><span><kbd>↑</kbd><kbd>↓</kbd>{t('wählen')}</span><span><kbd>↵</kbd>{t('öffnen')}</span><span><kbd>{SEARCH_KEY}</kbd>{t('schließen')}</span></div>
       </div>
     </div>
   );
@@ -223,44 +231,44 @@ function Login({ initial, onClose }: { initial: 'in' | 'new'; onClose: () => voi
     setErr(''); setBusy(true);
     try { await fn(); } catch (x) {
       const e = x as Error;
-      setErr(e.name === 'NotAllowedError' ? 'Abgebrochen oder kein passender Passkey auf diesem Gerät.' : e.message);
+      setErr(e.name === 'NotAllowedError' ? t('Abgebrochen oder kein passender Passkey auf diesem Gerät.') : e.message);
     } finally { setBusy(false); }
   };
   const supported = typeof window.PublicKeyCredential !== 'undefined';
   return (
-    <Modal title={mode === 'in' ? 'Anmelden' : 'Konto erstellen'} onClose={onClose}>
+    <Modal title={mode === 'in' ? t('Anmelden') : t('Konto erstellen')} onClose={onClose}>
       <form className="login-form" onSubmit={e => { e.preventDefault(); run(() => (mode === 'in' ? s.signIn() : s.register(name.trim()))); }}>
-        <Tabs value={mode} onChange={m => { setMode(m); setErr(''); }} options={[{ id: 'in', label: 'Anmelden' }, { id: 'new', label: 'Konto erstellen' }]} />
-        {mode === 'in' ? <p className="soft">Melde dich mit dem Passkey an, den du für Depot angelegt hast.</p> : (
+        <Tabs value={mode} onChange={m => { setMode(m); setErr(''); }} options={[{ id: 'in', label: t('Anmelden') }, { id: 'new', label: t('Konto erstellen') }]} />
+        {mode === 'in' ? <p className="soft">{t('Melde dich mit dem Passkey an, den du für Depot angelegt hast.')}</p> : (
           <>
-            <p className="soft">Du brauchst kein Passwort. Dein Gerät legt einen Passkey an, mit dem du dich künftig anmeldest.</p>
-            <input placeholder="Dein Name" value={name} onChange={e => setName(e.target.value)} maxLength={40} autoFocus autoComplete="name" />
+            <p className="soft">{t('Du brauchst kein Passwort. Dein Gerät legt einen Passkey an, mit dem du dich künftig anmeldest.')}</p>
+            <input placeholder={t('Dein Name')} value={name} onChange={e => setName(e.target.value)} maxLength={40} autoFocus autoComplete="name" />
           </>
         )}
         {err && <p className="neg">{err}</p>}
-        {!supported && <p className="neg">Dieser Browser unterstützt keine Passkeys.</p>}
-        <button className={'btn primary' + (busy ? ' busy' : '')} style={{ justifyContent: 'center' }} disabled={busy || !supported || (mode === 'new' && !name.trim())}>{busy ? 'Warte auf Passkey …' : mode === 'in' ? 'Mit Passkey anmelden' : 'Passkey anlegen'}</button>
+        {!supported && <p className="neg">{t('Dieser Browser unterstützt keine Passkeys.')}</p>}
+        <button className={'btn primary' + (busy ? ' busy' : '')} style={{ justifyContent: 'center' }} disabled={busy || !supported || (mode === 'new' && !name.trim())}>{busy ? t('Warte auf Passkey …') : mode === 'in' ? t('Mit Passkey anmelden') : t('Passkey anlegen')}</button>
       </form>
     </Modal>
   );
 }
 
 const FEATURES: [string, string][] = [
-  ['Trade Republic per PDF', 'Abrechnungen, Sparpläne, Dividenden und Steuerbelege einfach hineinziehen. Die PDFs bleiben auf deinem Gerät.'],
-  ['Rendite, die stimmt', 'Wertentwicklung, IZF, TTWROR, Drawdown und der Vergleich mit MSCI World, DAX oder jedem anderen Wertpapier.'],
-  ['X-Ray für ETFs', 'Sieh, welche Einzeltitel, Länder und Branchen wirklich in deinen Fonds stecken, und wo sich Positionen überschneiden.'],
-  ['Dividenden im Blick', 'Zahlungen pro Monat und Jahr, Rendite auf den Einstand und ein Kalender für die nächsten zwölf Monate.'],
+  [t('Trade Republic per PDF'), t('Abrechnungen, Sparpläne, Dividenden und Steuerbelege einfach hineinziehen. Die PDFs bleiben auf deinem Gerät.')],
+  [t('Rendite, die stimmt'), t('Wertentwicklung, IZF, TTWROR, Drawdown und der Vergleich mit MSCI World, DAX oder jedem anderen Wertpapier.')],
+  [t('X-Ray für ETFs'), t('Sieh, welche Einzeltitel, Länder und Branchen wirklich in deinen Fonds stecken, und wo sich Positionen überschneiden.')],
+  [t('Dividenden im Blick'), t('Zahlungen pro Monat und Jahr, Rendite auf den Einstand und ein Kalender für die nächsten zwölf Monate.')],
 ];
 
 function Hero({ onAuth }: { onAuth: (m: 'in' | 'new') => void }) {
   return (
     <section className="hero-landing">
-      <span className="badge">Vorschau mit Beispieldaten</span>
-      <h1>Dein Depot auf einen Blick</h1>
-      <p>Portfolio-Tracker für Aktien, ETFs und Krypto: Wertentwicklung, Dividenden, Allokation und Steuern in einer Übersicht. Kostenlos, ohne Passwort und ohne Broker-Zugangsdaten.</p>
+      <span className="badge">{t('Vorschau mit Beispieldaten')}</span>
+      <h1>{t('Dein Depot auf einen Blick')}</h1>
+      <p>{t('Portfolio-Tracker für Aktien, ETFs und Krypto: Wertentwicklung, Dividenden, Allokation und Steuern in einer Übersicht. Kostenlos, ohne Passwort und ohne Broker-Zugangsdaten.')}</p>
       <div className="hero-cta">
-        <button className="btn primary" onClick={() => onAuth('new')}>Kostenlos starten</button>
-        <button className="btn" onClick={() => onAuth('in')}>Anmelden</button>
+        <button className="btn primary" onClick={() => onAuth('new')}>{t('Kostenlos starten')}</button>
+        <button className="btn" onClick={() => onAuth('in')}>{t('Anmelden')}</button>
       </div>
       <div className="hero-features">{FEATURES.map(([t, d]) => <div key={t}><b>{t}</b><span>{d}</span></div>)}</div>
     </section>
@@ -278,24 +286,25 @@ function Account({ row }: { row?: boolean }) {
       {row ? (
         <button type="button" className="user-row" onClick={() => setOpen(true)}>
           <span className="user-avatar">{u.name.trim()[0]?.toUpperCase() ?? '?'}</span>
-          <span className="user-name"><b>{u.name}</b><small>Konto</small></span>
+          <span className="user-name"><b>{u.name}</b><small>{t('Konto')}</small></span>
           <Glyph name="chevrons" />
         </button>
       ) : <button className="btn" onClick={() => setOpen(true)}>{u.name}</button>}
       {open && (
-        <Modal title="Konto" onClose={() => setOpen(false)}>
-          <div className="kv" style={{ gridTemplateColumns: '1fr auto' }}>
+        <Modal title={t('Konto')} onClose={() => setOpen(false)}>
+          <div className="kv" style={{ gridTemplateColumns: '1fr auto', alignItems: 'center' }}>
             <span className="k">Name</span><span>{u.name}</span>
             <span className="k">Passkeys</span><span>{u.passkeys}</span>
+            <span className="k">Sprache / Language</span><Tabs value={lang} onChange={setLang} options={[{ id: 'de', label: 'Deutsch' }, { id: 'en', label: 'English' }]} />
           </div>
-          {u.owner && <div className="account-birthday"><span className="k">Geburtsdatum <small>freiwillig, für die Meilensteine unter Bankkonto</small></span><BirthdayField /></div>}
+          {u.owner && <div className="account-birthday"><span className="k">{t('Geburtsdatum')} <small>{t('freiwillig, für die Meilensteine unter Bankkonto')}</small></span><BirthdayField /></div>}
           <AppDevices />
           {msg && <p className="notice" style={{ marginTop: 12 }}>{msg}</p>}
           <div className="form-actions" style={{ flexWrap: 'wrap' }}>
-            <button className="btn danger" onClick={async () => { if (await confirmAction('Konto löschen', 'Dein Konto wird mit allen Aktivitäten, Tags und Passkeys endgültig gelöscht. Das lässt sich nicht rückgängig machen.', 'Konto endgültig löschen')) s.deleteAccount(); }}>Konto löschen</button>
+            <button className="btn danger" onClick={async () => { if (await confirmAction(t('Konto löschen'), t('Dein Konto wird mit allen Aktivitäten, Tags und Passkeys endgültig gelöscht. Das lässt sich nicht rückgängig machen.'), t('Konto endgültig löschen'))) s.deleteAccount(); }}>{t('Konto löschen')}</button>
             <div className="spacer" />
-            <button className="btn" onClick={() => s.addPasskey().then(() => setMsg('Passkey hinzugefügt.')).catch(e => setMsg(e.name === 'NotAllowedError' || e.name === 'InvalidStateError' ? 'Nicht hinzugefügt (abgebrochen oder auf diesem Gerät schon vorhanden).' : e.message))}>Weiteren Passkey hinzufügen</button>
-            <button className="btn" onClick={s.logout}>Abmelden</button>
+            <button className="btn" onClick={() => s.addPasskey().then(() => setMsg(t('Passkey hinzugefügt.'))).catch(e => setMsg(e.name === 'NotAllowedError' || e.name === 'InvalidStateError' ? t('Nicht hinzugefügt (abgebrochen oder auf diesem Gerät schon vorhanden).') : e.message))}>{t('Weiteren Passkey hinzufügen')}</button>
+            <button className="btn" onClick={s.logout}>{t('Abmelden')}</button>
           </div>
         </Modal>
       )}
@@ -305,8 +314,8 @@ function Account({ row }: { row?: boolean }) {
 
 function Skeleton() {
   return (
-    <div className="app" aria-busy="true" aria-label="Portfolio wird geladen">
-      <aside className="sidebar"><div className="brand">{isCockpit() ? <><span className="brand-logo"><Logo /></span><span><b>Depot</b><small>Wird geladen</small></span></> : <><Logo />Depot</>}</div>{[70, 55, 80, 65].map((w, i) => <div key={i} className="sk" style={{ height: 30, width: w + '%', margin: '4px 10px' }} />)}</aside>
+    <div className="app" aria-busy="true" aria-label={t('Portfolio wird geladen')}>
+      <aside className="sidebar"><div className="brand">{isCockpit() ? <><span className="brand-logo"><Logo /></span><span><b>Depot</b><small>{t('Wird geladen')}</small></span></> : <><Logo />Depot</>}</div>{[70, 55, 80, 65].map((w, i) => <div key={i} className="sk" style={{ height: 30, width: w + '%', margin: '4px 10px' }} />)}</aside>
       <main className="main">
         {isCockpit() ? <div className="sk" style={{ height: 86, width: 'min(420px, 100%)', marginBottom: 18 }} /> : null}
         <div className="sk" style={{ height: 30, width: 180, marginBottom: 18 }} />
@@ -342,7 +351,7 @@ function App() {
   const [theme, setTheme] = useState(currentTheme);
   const pickTheme = (id: string) => { applyTheme(id); setTheme(id); };
   const themePicker = (
-    <label className="theme-pick">Design
+    <label className="theme-pick">{t('Design')}
       <select value={theme} onChange={e => pickTheme(e.target.value)}>{THEMES.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
     </label>
   );
@@ -352,7 +361,7 @@ function App() {
   useEffect(() => { if (!demo) setAuth(null); }, [demo]);
   useEffect(() => { document.title = (route.startsWith('/h/') ? s.all.byIsin.get(decodeURIComponent(route.slice(3)))?.name : ([...NAV, ...nav2()].find(n => n.path === '/' + (route.split('/')[1] ?? ''))?.label ?? 'Dashboard')) + ' · Depot'; }, [route, s.all]);
   if (s.status === 'loading') return <Skeleton />;
-  if (s.status === 'error') return <div className="login"><div><p className="neg">{s.error}</p><button className="btn" onClick={() => location.reload()}>Neu laden</button></div></div>;
+  if (s.status === 'error') return <div className="login"><div><p className="neg">{s.error}</p><button className="btn" onClick={() => location.reload()}>{t('Neu laden')}</button></div></div>;
   const base = '/' + (route.split('/')[1] ?? '');
   const empty = !demo && s.raw.activities.length === 0;
   let page: ReactNode;
@@ -366,23 +375,23 @@ function App() {
   else if (base === '/watchlists') page = <Watchlists />;
   else if (base === '/konto' && bankOpen) page = <Bank />;
   else page = <Dashboard />;
-  const synced = new Date(s.syncedAt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-  const at = s.raw.pricesAt ? new Date(s.raw.pricesAt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'noch nie';
+  const synced = new Date(s.syncedAt).toLocaleString(locale, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const at = s.raw.pricesAt ? new Date(s.raw.pricesAt).toLocaleString(locale, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : t('noch nie');
   // Shown at the bottom of the sidebar and, on phones, in the "Mehr" sheet.
   const cockpit = isCockpit();
-  const priceLine = s.offline ? `Offline, Stand von ${synced}` : s.refreshing ? `Kurse werden geladen, noch ${s.refreshing} Wertpapiere` : `Kurse von ${at}`;
+  const priceLine = s.offline ? t('Offline, Stand von {time}', { time: synced }) : s.refreshing ? t('Kurse werden geladen, noch {n} Wertpapiere', { n: s.refreshing }) : t('Kurse von {time}', { time: at });
   const foot = cockpit ? (
     <div className="sidebar-foot">
       {demo ? (
         <div className="side-card">
-          <div className="side-card-head"><span className="card-icon tint-blue"><Glyph name="wallet" /></span><span><b>Beispieldepot</b><small>Mit einem Konto verwaltest du dein eigenes.</small></span></div>
-          <button className="btn primary" onClick={() => { setMore(false); setAuth('new'); }}>Kostenlos starten</button>
-          <button className="btn" onClick={() => { setMore(false); setAuth('in'); }}>Anmelden</button>
+          <div className="side-card-head"><span className="card-icon tint-blue"><Glyph name="wallet" /></span><span><b>{t('Beispieldepot')}</b><small>{t('Mit einem Konto verwaltest du dein eigenes.')}</small></span></div>
+          <button className="btn primary" onClick={() => { setMore(false); setAuth('new'); }}>{t('Kostenlos starten')}</button>
+          <button className="btn" onClick={() => { setMore(false); setAuth('in'); }}>{t('Anmelden')}</button>
         </div>
       ) : (
         <div className="price-row">
           <span>{priceLine}</span>
-          <button type="button" className={'icon-btn' + (s.refreshBusy ? ' spin' : '')} aria-label="Kurse aktualisieren" title="Kurse aktualisieren" onClick={() => s.refreshPrices(true)} disabled={s.refreshBusy || s.offline}><Glyph name="refresh" /></button>
+          <button type="button" className={'icon-btn' + (s.refreshBusy ? ' spin' : '')} aria-label={t('Kurse aktualisieren')} title={t('Kurse aktualisieren')} onClick={() => s.refreshPrices(true)} disabled={s.refreshBusy || s.offline}><Glyph name="refresh" /></button>
         </div>
       )}
       {themePicker}
@@ -391,36 +400,36 @@ function App() {
   ) : demo ? (
     <div className="sidebar-foot">
       {themePicker}
-      <span>Du siehst ein Beispieldepot. Mit einem Konto verwaltest du dein eigenes.</span>
-      <button className="btn primary" onClick={() => { setMore(false); setAuth('new'); }}>Kostenlos starten</button>
-      <button className="btn" onClick={() => { setMore(false); setAuth('in'); }}>Anmelden</button>
+      <span>{t('Du siehst ein Beispieldepot. Mit einem Konto verwaltest du dein eigenes.')}</span>
+      <button className="btn primary" onClick={() => { setMore(false); setAuth('new'); }}>{t('Kostenlos starten')}</button>
+      <button className="btn" onClick={() => { setMore(false); setAuth('in'); }}>{t('Anmelden')}</button>
     </div>
   ) : (
     <div className="sidebar-foot">
       {themePicker}
       <span>{priceLine}</span>
-      <button className={'btn' + (s.refreshBusy ? ' busy' : '')} onClick={() => s.refreshPrices(true)} disabled={s.refreshBusy}>{s.refreshBusy ? 'Aktualisiere …' : 'Kurse aktualisieren'}</button>
+      <button className={'btn' + (s.refreshBusy ? ' busy' : '')} onClick={() => s.refreshPrices(true)} disabled={s.refreshBusy}>{s.refreshBusy ? t('Aktualisiere …') : t('Kurse aktualisieren')}</button>
       <Account />
     </div>
   );
   const f = s.filter;
-  const scope = f.portfolios?.length || f.types?.length || f.tags?.length || f.isins?.length ? s.views.find(v => JSON.stringify(v.filter) === JSON.stringify(f))?.name ?? 'Gefilterte Ansicht' : 'Gesamtes Depot';
+  const scope = f.portfolios?.length || f.types?.length || f.tags?.length || f.isins?.length ? s.views.find(v => JSON.stringify(v.filter) === JSON.stringify(f))?.name ?? t('Gefilterte Ansicht') : t('Gesamtes Depot');
   return (
     <div className="app">
       <ThemeFx theme={theme} />
       <aside className="sidebar">
-        <a className="brand" href="#/">{cockpit ? <><span className="brand-logo"><Logo /></span><span><b>Depot</b><small>{demo ? 'Beispieldepot' : scope}</small></span></> : <><Logo />Depot</>}</a>
+        <a className="brand" href="#/">{cockpit ? <><span className="brand-logo"><Logo /></span><span><b>Depot</b><small>{demo ? t('Beispieldepot') : scope}</small></span></> : <><Logo />Depot</>}</a>
         {cockpit && <QuickSearch />}
         <nav className="nav">
           {NAV.map(n => <a key={n.path} href={'#' + n.path} onClick={toTop(n.path)} className={base === n.path ? 'on' : ''} aria-current={base === n.path ? 'page' : undefined}><Icon path={n.path} />{n.label}</a>)}
-          <div className="nav-group">Verwalten</div>
+          <div className="nav-group">{t('Verwalten')}</div>
           {nav2().map(n => <a key={n.path} href={'#' + n.path} onClick={toTop(n.path)} className={base === n.path ? 'on' : ''} aria-current={base === n.path ? 'page' : undefined}><Icon path={n.path} />{n.label}</a>)}
         </nav>
         {foot}
       </aside>
       <main className="main" key={theme}>
-        {demo && (base === '/' ? <Hero onAuth={setAuth} /> : <div className="demo-bar"><span>Vorschau mit Beispieldaten</span><button className="btn primary" onClick={() => setAuth('new')}>Kostenlos starten</button><button className="btn" onClick={() => setAuth('in')}>Anmelden</button></div>)}
-        {s.offline && !demo && <div className="demo-bar offline-bar"><span><b>Offline.</b> Du siehst den Stand von {synced}. Änderungen und neue Kurse gibt es wieder mit Verbindung.</span></div>}
+        {demo && (base === '/' ? <Hero onAuth={setAuth} /> : <div className="demo-bar"><span>{t('Vorschau mit Beispieldaten')}</span><button className="btn primary" onClick={() => setAuth('new')}>{t('Kostenlos starten')}</button><button className="btn" onClick={() => setAuth('in')}>{t('Anmelden')}</button></div>)}
+        {s.offline && !demo && <div className="demo-bar offline-bar"><span><b>Offline.</b> {t('Du siehst den Stand von {time}. Änderungen und neue Kurse gibt es wieder mit Verbindung.', { time: synced })}</span></div>}
         <div className="page" key={base + (route.startsWith('/h/') ? route : '')}>{page}</div>
       </main>
       <Feedback />
@@ -428,11 +437,11 @@ function App() {
       {auth && <Login initial={auth} onClose={() => setAuth(null)} />}
       <nav className="mobile-nav">
         {NAV.slice(0, 4).map(n => <a key={n.path} href={'#' + n.path} onClick={toTop(n.path)} className={base === n.path && !more ? 'on' : ''}><Icon path={n.path} />{n.short}</a>)}
-        <button type="button" className={more || [...NAV.slice(4), ...nav2()].some(n => n.path === base) ? 'on' : ''} onClick={() => setMore(true)}>{isCockpit() ? <Glyph name="menu" className="nav-icon" /> : <svg className="nav-icon" viewBox="0 0 24 24" aria-hidden><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z" fill="currentColor" /></svg>}Mehr</button>
+        <button type="button" className={more || [...NAV.slice(4), ...nav2()].some(n => n.path === base) ? 'on' : ''} onClick={() => setMore(true)}>{isCockpit() ? <Glyph name="menu" className="nav-icon" /> : <svg className="nav-icon" viewBox="0 0 24 24" aria-hidden><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z" fill="currentColor" /></svg>}{t('Mehr')}</button>
       </nav>
       {more && (
-        <Modal title="Mehr" onClose={() => setMore(false)}>
-          <nav className="nav more-nav"><button type="button" onClick={() => { setMore(false); openSearch(); }}>{cockpit ? <Glyph name="search" className="nav-icon" /> : null}Suchen</button>{[...NAV.slice(4), ...nav2()].map(n => <a key={n.path} href={'#' + n.path} onClick={toTop(n.path)} className={base === n.path ? 'on' : ''}><Icon path={n.path} />{n.label}</a>)}</nav>
+        <Modal title={t('Mehr')} onClose={() => setMore(false)}>
+          <nav className="nav more-nav"><button type="button" onClick={() => { setMore(false); openSearch(); }}>{cockpit ? <Glyph name="search" className="nav-icon" /> : null}{t('Suchen')}</button>{[...NAV.slice(4), ...nav2()].map(n => <a key={n.path} href={'#' + n.path} onClick={toTop(n.path)} className={base === n.path ? 'on' : ''}><Icon path={n.path} />{n.label}</a>)}</nav>
           {foot}
         </Modal>
       )}
@@ -441,7 +450,7 @@ function App() {
 }
 
 applyTheme(currentTheme());
-registerServiceWorker(() => toast('Eine neue Version von Depot ist da.', 'info', { label: 'Neu laden', run: () => location.reload() }));
+registerServiceWorker(() => toast(t('Eine neue Version von Depot ist da.'), 'info', { label: t('Neu laden'), run: () => location.reload() }));
 
 // Parqet sends the browser back to /parqet-callback. Keep the answer and continue on the import page.
 if (location.pathname === '/parqet-callback') {
@@ -464,7 +473,7 @@ class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   componentDidCatch(error: unknown) { console.error(error); }
   render() {
     if (!this.state.failed) return this.props.children;
-    return <div className="login"><div style={{ display: 'grid', gap: 12, justifyItems: 'start' }}><b>Da ist etwas schiefgelaufen.</b><span className="soft">Die Ansicht konnte nicht dargestellt werden. Deine Daten sind davon nicht betroffen.</span><button className="btn primary" onClick={() => { location.hash = '/'; location.reload(); }}>Neu laden</button></div></div>;
+    return <div className="login"><div style={{ display: 'grid', gap: 12, justifyItems: 'start' }}><b>{t('Da ist etwas schiefgelaufen.')}</b><span className="soft">{t('Die Ansicht konnte nicht dargestellt werden. Deine Daten sind davon nicht betroffen.')}</span><button className="btn primary" onClick={() => { location.hash = '/'; location.reload(); }}>{t('Neu laden')}</button></div></div>;
   }
 }
 

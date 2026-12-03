@@ -7,6 +7,7 @@ dist
 .tr-probe
 .scalable
 ios/build
+ios/build-device
 ios/DerivedData
 # Local dev helpers and probes
 scripts/dump.mjs

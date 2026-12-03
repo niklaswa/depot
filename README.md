@@ -8,7 +8,7 @@ A self-hosted portfolio tracker for stocks, ETFs and crypto. It runs as a single
 
 - **Performance that adds up.** Value over time, time-weighted return (TTWROR), money-weighted return (IRR), drawdown, and a comparison against MSCI World, S&P 500, DAX or any other instrument.
 - **Trade Republic by PDF.** Drop statements, savings plan receipts, dividends and tax documents into the browser. The PDFs are parsed on your device and never uploaded.
-- **X-Ray for funds.** See which single stocks, countries and sectors sit inside your ETFs, where positions overlap, and a world map of where the money actually is.
+- **X-Ray for funds.** See which single stocks, countries and sectors sit inside your ETFs, where positions overlap, and a world map of where the money actually is. The full constituent lists are fetched from the issuers (iShares, Vanguard, Amundi, Xtrackers, VanEck) for every fund somebody holds and refreshed monthly.
 - **Dividends.** Payments per month and year, yield on cost and a calendar for the next twelve months.
 - **Taxes (Germany).** Exemption order, loss pots, advance lump sum (Vorabpauschale) and a planner for using the allowance.
 - **Bank accounts.** Balances and transactions through PSD2 (Enable Banking) or CSV, total wealth across depot and cash, and milestones per birthday.
@@ -16,6 +16,7 @@ A self-hosted portfolio tracker for stocks, ETFs and crypto. It runs as a single
 - **Works offline.** Installable PWA that shows the last known state without a connection.
 - **Backups.** Snapshots of all activities with one-click restore.
 - **Native iOS app** in [`ios/`](ios), using this Worker as its backend.
+- **German and English.** The website follows the browser language and can be switched in the account dialog, the app follows the language set for it in iOS Settings.
 
 ## How it is built
 
@@ -56,13 +57,15 @@ npm run deploy
 
 ## iOS app
 
+![iOS app with sample data](docs/app.png)
+
 The app is generated with [XcodeGen](https://github.com/yonaskolb/XcodeGen):
 
 ```bash
 cd ios && xcodegen
 ```
 
-It signs in with the same passkey as the website. For that the Worker serves `/.well-known/apple-app-site-association`, listing the app IDs from the `APPLE_APP_IDS` variable (`TEAMID.top.niklas.depot`). Without a passkey, a one-time code from the account dialog on the website links a device instead.
+It signs in with the same passkey as the website. For that the Worker serves `/.well-known/apple-app-site-association`, listing the app IDs from the `APPLE_APP_IDS` variable (`TEAMID.top.niklas.depot`). Without a passkey, a one-time code from the account dialog on the website links a device instead. The sign-in screen also opens the sample portfolio without an account; debug builds start in it with the launch argument `-demo YES`.
 
 ## Privacy
 

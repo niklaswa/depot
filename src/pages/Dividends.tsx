@@ -3,8 +3,9 @@ import { useStore } from '../store';
 import { day, eur, MONTHS, pct, SERIES } from '../format';
 import { Avatar, barOption, Card, categoryLineOption, DataTable, EChart, go, Legend, LineChart, Stat, Tabs, type LineSeries } from '../ui';
 import { Top } from '../main';
+import { lang, t, tn } from '../i18n';
 
-const MONTH_NAMES = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+const MONTH_NAMES = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'].map(m => t(m));
 interface CalEvent { key: string; date: string; name: string; isin: string; amount: number; expected: boolean }
 
 /** Month grid with the payments of each day: what was paid, and what is expected from last year's dates. */
@@ -19,15 +20,15 @@ function MonthCalendar({ events, today }: { events: CalEvent[]; today: string })
   return (
     <>
       <div className="cal-head">
-        <button type="button" className="icon-btn" aria-label="Vorheriger Monat" onClick={() => shift(-1)}>‹</button>
+        <button type="button" className="icon-btn" aria-label={t('Vorheriger Monat')} onClick={() => shift(-1)}>‹</button>
         <b>{MONTH_NAMES[mo]} {y}</b>
-        <button type="button" className="icon-btn" aria-label="Nächster Monat" onClick={() => shift(1)}>›</button>
-        {ym !== today.slice(0, 7) && <button type="button" className="chip" onClick={() => setYm(today.slice(0, 7))}>Heute</button>}
+        <button type="button" className="icon-btn" aria-label={t('Nächster Monat')} onClick={() => shift(1)}>›</button>
+        {ym !== today.slice(0, 7) && <button type="button" className="chip" onClick={() => setYm(today.slice(0, 7))}>{t('Heute')}</button>}
         <span className="spacer" />
-        <span className="cal-sum num">{paid > 0.004 && <>Gezahlt <b>{eur(paid)}</b></>}{paid > 0.004 && open > 0.004 && ' · '}{open > 0.004 && <>Erwartet <b>{eur(open)}</b></>}{paid <= 0.004 && open <= 0.004 && 'Keine Zahlungen'}</span>
+        <span className="cal-sum num">{paid > 0.004 && tn('Gezahlt {b}', { b: <b>{eur(paid)}</b> })}{paid > 0.004 && open > 0.004 && ' · '}{open > 0.004 && tn('Erwartet {b}', { b: <b>{eur(open)}</b> })}{paid <= 0.004 && open <= 0.004 && t('Keine Zahlungen')}</span>
       </div>
       <div className="cal">
-        {['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(d => <span key={d} className="cal-dow">{d}</span>)}
+        {['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(d => <span key={d} className="cal-dow">{t(d)}</span>)}
         {cells.map((d, i) => {
           if (!d) return <div key={i} className="cal-day off" />;
           const date = `${ym}-${String(d).padStart(2, '0')}`;
@@ -35,7 +36,7 @@ function MonthCalendar({ events, today }: { events: CalEvent[]; today: string })
             <div key={i} className={'cal-day' + (date === today ? ' today' : '')}>
               <i>{d}</i>
               {month.filter(e => e.date === date).map(e => (
-                <button type="button" key={e.key} className={'cal-ev' + (e.expected ? ' expected' : '')} title={`${e.name}: ${eur(e.amount)}${e.expected ? ' (erwartet)' : ''}`} onClick={() => go('/h/' + e.isin)}>
+                <button type="button" key={e.key} className={'cal-ev' + (e.expected ? ' expected' : '')} title={`${e.name}: ${eur(e.amount)}${e.expected ? ' ' + t('(erwartet)') : ''}`} onClick={() => go('/h/' + e.isin)}>
                   <Avatar name={e.name} isin={e.isin} /><span className="num">{eur(e.amount)}</span>
                 </button>
               ))}
@@ -44,9 +45,9 @@ function MonthCalendar({ events, today }: { events: CalEvent[]; today: string })
         })}
       </div>
       <ul className="cal-list">
-        {month.map(e => <li key={e.key} className={e.expected ? 'expected' : ''} onClick={() => go('/h/' + e.isin)}><span className="num muted">{e.date.slice(8)}.{e.date.slice(5, 7)}.</span><div className="logo-name"><Avatar name={e.name} isin={e.isin} /><span>{e.name}</span></div><b className="num">{eur(e.amount)}</b></li>)}
+        {month.map(e => <li key={e.key} className={e.expected ? 'expected' : ''} onClick={() => go('/h/' + e.isin)}><span className="num muted">{day(e.date).slice(0, 5)}{lang === 'de' ? '.' : ''}</span><div className="logo-name"><Avatar name={e.name} isin={e.isin} /><span>{e.name}</span></div><b className="num">{eur(e.amount)}</b></li>)}
       </ul>
-      <p className="muted cal-note">Gedämpfte Einträge sind erwartete Zahlungen nach den Terminen des Vorjahres.</p>
+      <p className="muted cal-note">{t('Gedämpfte Einträge sind erwartete Zahlungen nach den Terminen des Vorjahres.')}</p>
     </>
   );
 }
@@ -74,7 +75,7 @@ export default function Dividends() {
     const monthSum = (y: string, k: number) => sum(divs.filter(x => x.date.startsWith(`${y}-${String(k + 1).padStart(2, '0')}`)));
     const show = years.slice(-4);
     const thisYear = s.today.slice(0, 4), thisMonth = +s.today.slice(5, 7) - 1;
-    if (view === 'Jährlich') return barOption(years, [{ name: 'Dividenden', data: years.map(y => r2(sum(divs.filter(x => x.date.startsWith(y))))), color: SERIES[0] }]);
+    if (view === 'Jährlich') return barOption(years, [{ name: t('Dividenden'), data: years.map(y => r2(sum(divs.filter(x => x.date.startsWith(y))))), color: SERIES[0] }]);
     if (view === 'Jahresvergleich') return barOption(MONTHS, show.map((y, i) => ({ name: y, color: SERIES[i], data: MONTHS.map((_, k) => r2(monthSum(y, k))) })));
     if (view === 'Kumuliert pro Jahr')
       return categoryLineOption(MONTHS, show.map((y, i) => { let acc = 0; return { name: y, color: SERIES[i], data: MONTHS.map((_, k) => (y === thisYear && k > thisMonth ? null : r2((acc += monthSum(y, k))))) }; }));
@@ -85,13 +86,13 @@ export default function Dividends() {
       for (const x of inRange) perDay[x.d] += val(x);
       let acc = 0;
       const days = m.days.slice(from);
-      return { line: { days, series: [{ name: 'Dividenden kumuliert', color: SERIES[0], area: true, data: days.map((_, i) => r2((acc += perDay[from + i]))) }] } };
+      return { line: { days, series: [{ name: t('Dividenden kumuliert'), color: SERIES[0], area: true, data: days.map((_, i) => r2((acc += perDay[from + i]))) }] } };
     }
     const buckets = new Map<string, number>();
     for (let i = from; i <= b; i++) { const k = m.days[i].slice(0, 7); if (!buckets.has(k)) buckets.set(k, 0); }
     for (const x of inRange) { const k = x.date.slice(0, 7); buckets.set(k, (buckets.get(k) ?? 0) + val(x)); }
     const keys = [...buckets.keys()].sort();
-    return barOption(keys.map(k => MONTHS[+k.slice(5) - 1] + ' ' + k.slice(2, 4)), [{ name: 'Dividenden', data: keys.map(k => r2(buckets.get(k)!)), color: SERIES[0] }]);
+    return barOption(keys.map(k => MONTHS[+k.slice(5) - 1] + ' ' + k.slice(2, 4)), [{ name: t('Dividenden'), data: keys.map(k => r2(buckets.get(k)!)), color: SERIES[0] }]);
   }, [divs, inRange, years, view, net, m, a, b, s.today]);
 
   const line = (chart as { line?: { days: string[]; series: LineSeries[] } }).line;
@@ -154,48 +155,48 @@ export default function Dividends() {
 
   return (
     <>
-      <Top title="Dividenden"><Tabs value={net} onChange={setNet} options={['Brutto', 'Netto'] as const} /></Top>
+      <Top title={t('Dividenden')}><Tabs value={net} onChange={setNet} options={(['Brutto', 'Netto'] as const).map(v => ({ id: v, label: t(v) }))} /></Top>
       <div className="stack">
         <Card>
           <div className="hero-stats">
-            <Stat big label="Dividenden im Zeitraum" value={eur(sum(inRange))} sub={`${inRange.length} Zahlungen`} />
-            <Stat label={`Jahr ${year}`} value={eur(sum(divs.filter(x => x.date.startsWith(year))))} />
-            <Stat label="Letzte 12 Monate" value={eur(last12)} sub={`${eur(last12 / 12)} pro Monat`} />
-            <Stat label="Rendite auf Einstand" value={pct(invested ? last12 / invested : 0)} sub={`auf Kurswert ${pct(m.value[b] ? last12 / m.value[b] : 0)}`} />
-            <Stat label="Prognose 12 Monate" value={eur(fcSum)} sub="auf Basis der letzten 12 Monate" />
-            {interest > 0 && <Stat label="Zinsen im Zeitraum" value={eur(interest)} />}
+            <Stat big label={t('Dividenden im Zeitraum')} value={eur(sum(inRange))} sub={inRange.length === 1 ? t('{n} Zahlung', { n: inRange.length }) : t('{n} Zahlungen', { n: inRange.length })} />
+            <Stat label={t('Jahr {year}', { year })} value={eur(sum(divs.filter(x => x.date.startsWith(year))))} />
+            <Stat label={t('Letzte 12 Monate')} value={eur(last12)} sub={t('{amount} pro Monat', { amount: eur(last12 / 12) })} />
+            <Stat label={t('Rendite auf Einstand')} value={pct(invested ? last12 / invested : 0)} sub={t('auf Kurswert {pct}', { pct: pct(m.value[b] ? last12 / m.value[b] : 0) })} />
+            <Stat label={t('Prognose 12 Monate')} value={eur(fcSum)} sub={t('auf Basis der letzten 12 Monate')} />
+            {interest > 0 && <Stat label={t('Zinsen im Zeitraum')} value={eur(interest)} />}
           </div>
         </Card>
-        <Card title="Entwicklung" action={<Tabs value={view} onChange={setView} options={VIEWS} />}>
-          {line ? <LineChart title="Dividenden kumuliert" days={line.days} series={line.series} kind="eur" height={300} /> : <EChart option={chart} height={300} />}
+        <Card title={t('Entwicklung')} action={<Tabs value={view} onChange={setView} options={VIEWS.map(v => ({ id: v, label: t(v) }))} />}>
+          {line ? <LineChart title={t('Dividenden kumuliert')} days={line.days} series={line.series} kind="eur" height={300} /> : <EChart option={chart} height={300} />}
           {(view === 'Jahresvergleich' || view === 'Kumuliert pro Jahr') && <Legend items={years.slice(-4).map((y, i) => ({ name: y, color: SERIES[i] }))} />}
-          {(view === 'Monatlich' || view === 'Kumuliert gesamt') && <p className="muted" style={{ marginTop: 8, fontSize: 12 }}>Zeigt den oben gewählten Zeitraum.</p>}
+          {(view === 'Monatlich' || view === 'Kumuliert gesamt') && <p className="muted" style={{ marginTop: 8, fontSize: 12 }}>{t('Zeigt den oben gewählten Zeitraum.')}</p>}
         </Card>
-        <Card title="Nächste Zahlungen">
-          {upcoming.length === 0 ? <p className="empty">Noch keine Dividenden in den letzten 12 Monaten</p> : (
+        <Card title={t('Nächste Zahlungen')}>
+          {upcoming.length === 0 ? <p className="empty">{t('Noch keine Dividenden in den letzten 12 Monaten')}</p> : (
             <div className="table-wrap">
               <table>
-                <thead><tr><th className="left">Termin</th><th className="left">Position</th><th>Erwartet</th><th className="left hide-sm">Grundlage</th></tr></thead>
+                <thead><tr><th className="left">{t('Termin')}</th><th className="left">{t('Position')}</th><th>{t('Erwartet')}</th><th className="left hide-sm">{t('Grundlage')}</th></tr></thead>
                 <tbody>{upcoming.slice(0, 12).map(u => <tr key={u.key} className="clickable" onClick={() => go('/h/' + u.isin)}>
-                  <td className="left num">{u.confirmed ? day(u.date) : 'um den ' + day(u.date)}</td>
+                  <td className="left num">{u.confirmed ? day(u.date) : t('um den {date}', { date: day(u.date) })}</td>
                   <td className="left name"><div className="logo-name"><Avatar name={u.name} isin={u.isin} /><span>{u.name}</span></div></td>
                   <td className="num">{eur(u.amount)}</td>
-                  <td className="left hide-sm muted">{u.confirmed ? 'Ex-Tag gemeldet' : 'Termin des Vorjahres'}{Math.abs(u.growth - 1) > 0.005 ? `, Analystenschätzung ${u.growth > 1 ? '+' : ''}${((u.growth - 1) * 100).toFixed(0)} %` : ''}</td>
+                  <td className="left hide-sm muted">{u.confirmed ? t('Ex-Tag gemeldet') : t('Termin des Vorjahres')}{Math.abs(u.growth - 1) > 0.005 ? t(', Analystenschätzung {pct} %', { pct: (u.growth > 1 ? '+' : '') + ((u.growth - 1) * 100).toFixed(0) }) : ''}</td>
                 </tr>)}</tbody>
               </table>
             </div>
           )}
-          <p className="notice" style={{ marginTop: 12 }}>Termine und Beträge stammen aus deinen eigenen Zahlungen des letzten Jahres und deinem heutigen Bestand. Wo die Kursquelle für Aktien schon einen Ex-Tag oder eine geschätzte Dividende für das neue Geschäftsjahr führt, ist das eingerechnet. Für ETFs gibt es keine gemeldeten Termine.</p>
+          <p className="notice" style={{ marginTop: 12 }}>{t('Termine und Beträge stammen aus deinen eigenen Zahlungen des letzten Jahres und deinem heutigen Bestand. Wo die Kursquelle für Aktien schon einen Ex-Tag oder eine geschätzte Dividende für das neue Geschäftsjahr führt, ist das eingerechnet. Für ETFs gibt es keine gemeldeten Termine.')}</p>
         </Card>
-        <Card title="Dividendenkalender" action={<Tabs value={calView} onChange={setCalView} options={['Kalender', 'Tabelle'] as const} />}>
+        <Card title={t('Dividendenkalender')} action={<Tabs value={calView} onChange={setCalView} options={(['Kalender', 'Tabelle'] as const).map(v => ({ id: v, label: t(v) }))} />}>
           {calView === 'Kalender' ? <MonthCalendar events={calEvents} today={s.today} /> : <>
-          {forecast.rows.length === 0 ? <p className="empty">Noch keine Dividenden in den letzten 12 Monaten</p> : (
+          {forecast.rows.length === 0 ? <p className="empty">{t('Noch keine Dividenden in den letzten 12 Monaten')}</p> : (
             <div className="table-wrap">
               <table>
-                <thead><tr><th className="left">Position</th>{forecast.months.map(k => <th key={k}>{MONTHS[+k.slice(5) - 1]} {k.slice(2, 4)}</th>)}<th>Summe</th></tr></thead>
+                <thead><tr><th className="left">{t('Position')}</th>{forecast.months.map(k => <th key={k}>{MONTHS[+k.slice(5) - 1]} {k.slice(2, 4)}</th>)}<th>{t('Summe')}</th></tr></thead>
                 <tbody>
                   {forecast.rows.map(([name, r]) => <tr key={name}><td className="left"><div className="logo-name"><Avatar name={name} isin={forecast.isins.get(name) ?? ''} /><span>{name}</span></div></td>{r.map((v, k) => <td key={k} className="num">{v > 0.004 ? eur(v) : <span className="muted">·</span>}</td>)}<td className="num"><b>{eur(r.reduce((t, v) => t + v, 0))}</b></td></tr>)}
-                  <tr><td className="left"><b>Summe</b></td>{fcTotal.map((v, k) => <td key={k} className="num"><b>{eur(v)}</b></td>)}<td className="num"><b>{eur(fcSum)}</b></td></tr>
+                  <tr><td className="left"><b>{t('Summe')}</b></td>{fcTotal.map((v, k) => <td key={k} className="num"><b>{eur(v)}</b></td>)}<td className="num"><b>{eur(fcSum)}</b></td></tr>
                 </tbody>
               </table>
             </div>
@@ -203,19 +204,19 @@ export default function Dividends() {
           </>}
         </Card>
         <div className="grid cols-2">
-          <Card title="Nach Position">
+          <Card title={t('Nach Position')}>
             <DataTable rows={perHolding} rowKey={r => r.isin} initialSort="total" onRow={r => go('/h/' + r.isin)} columns={[
               { key: 'name', label: 'Name', align: 'left', value: r => r.name, render: r => <div className="logo-name"><Avatar name={r.name} isin={r.isin} /><span>{r.name}</span></div> },
-              { key: 'total', label: 'Im Zeitraum', value: r => r.total, render: r => eur(r.total) },
-              { key: 'last12', label: '12 Monate', value: r => r.last12, render: r => eur(r.last12), hideSm: true },
-              { key: 'yoc', label: 'Rendite auf Einstand', value: r => (r.cost ? r.last12 / r.cost : 0), render: r => (r.cost ? pct(r.last12 / r.cost) : ''), hideSm: true },
+              { key: 'total', label: t('Im Zeitraum'), value: r => r.total, render: r => eur(r.total) },
+              { key: 'last12', label: t('12 Monate'), value: r => r.last12, render: r => eur(r.last12), hideSm: true },
+              { key: 'yoc', label: t('Rendite auf Einstand'), value: r => (r.cost ? r.last12 / r.cost : 0), render: r => (r.cost ? pct(r.last12 / r.cost) : ''), hideSm: true },
             ]} />
           </Card>
-          <Card title="Zahlungen" className="fill">
+          <Card title={t('Zahlungen')} className="fill">
             <div className="fill-body"><div>
               <table>
-                <thead><tr><th className="left">Datum</th><th className="left">Name</th><th>Brutto</th><th>Netto</th></tr></thead>
-                <tbody>{[...inRange].reverse().slice(0, 300).map(x => <tr key={x.id}><td className="left num">{day(x.date)}</td><td className="left"><div className="logo-name"><Avatar name={m.byIsin.get(x.isin!)?.name ?? x.name} isin={x.isin ?? ''} /><span>{m.byIsin.get(x.isin!)?.name ?? x.name}{x.note && <small>{x.note}</small>}</span></div></td><td className="num">{eur(x.amount)}</td><td className="num">{eur(x.amount - x.tax)}</td></tr>)}</tbody>
+                <thead><tr><th className="left">{t('Datum')}</th><th className="left">Name</th><th>{t('Brutto')}</th><th>{t('Netto')}</th></tr></thead>
+                <tbody>{[...inRange].reverse().slice(0, 300).map(x => <tr key={x.id}><td className="left num">{day(x.date)}</td><td className="left"><div className="logo-name"><Avatar name={m.byIsin.get(x.isin!)?.name ?? x.name} isin={x.isin ?? ''} /><span>{m.byIsin.get(x.isin!)?.name ?? x.name}{x.note && <small>{t(x.note)}</small>}</span></div></td><td className="num">{eur(x.amount)}</td><td className="num">{eur(x.amount - x.tax)}</td></tr>)}</tbody>
               </table>
             </div></div>
           </Card>

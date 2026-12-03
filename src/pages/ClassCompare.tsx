@@ -3,6 +3,7 @@ import { alignPrices, buildModel, rangeStats, type Holding } from '../../shared/
 import { useStore } from '../store';
 import { day, eur, eur0, pct, SERIES, signed, signedPct, tone, TYPE_LABEL, TYPE_ONE } from '../format';
 import { Avatar, Card, DataTable, go, Legend, LineChart, Stat, Tabs, type Measure } from '../ui';
+import { t } from '../i18n.ts';
 
 const result = (h: Holding) => h.realized + h.unrealized + h.dividends;
 const stake = (h: Holding) => h.acts.reduce((t, a) => t + (a.type === 'buy' || a.type === 'transfer_in' ? a.amount : 0), 0);
@@ -83,7 +84,7 @@ export default function ClassCompare() {
   const [pick, setPick] = useState<string>('');
   const cur = classes.find(c => c.type === pick) ?? classes.find(c => c.type === 'derivative') ?? classes[0];
   const yearKeys = useMemo(() => [...new Set(classes.flatMap(c => [...c.years.keys()]))].sort().reverse(), [classes]);
-  if (!cur) return <Card><p className="empty">Noch keine Positionen</p></Card>;
+  if (!cur) return <Card><p className="empty">{t('Noch keine Positionen')}</p></Card>;
 
   const lev = classes.find(c => c.type === 'derivative');
   const rest = classes.filter(c => c.type !== 'derivative');
@@ -93,67 +94,67 @@ export default function ClassCompare() {
   return (
     <div className="stack">
       {lev && (
-        <Card title="Lohnt sich Hebeln?">
+        <Card title={t('Lohnt sich Hebeln?')}>
           <div className="hero-stats">
-            <Stat big label="Ergebnis mit Derivaten" value={<span className={tone(lev.net)}>{signed(lev.net)}</span>} sub={`nach ${eur(lev.st.fees)} Gebühren, vor Steuern`} />
-            <Stat label="Positionen" value={lev.count} sub={`${lev.closed} abgeschlossen, ${lev.closed ? pct(lev.wins / lev.closed) : '–'} im Plus`} />
-            <Stat label="Je eingesetztem Euro" value={<span className={tone(lev.net)}>{signedPct(lev.st.buys ? lev.net / lev.st.buys : 0)}</span>} sub={`Einsatz gesamt ${eur(lev.st.buys)}`} />
-            <Stat label="Alles andere" value={<span className={tone(restGain)}>{signedPct(restBuys ? restGain / restBuys : 0)}</span>} sub={`${signed(restGain)} auf ${eur(restBuys)}`} />
-            <Stat label="IZF" value={Number.isFinite(lev.st.irr) ? <span className={tone(lev.st.irr)}>{pct(lev.st.irr)}</span> : '–'} sub={`pro Jahr aufs gebundene Kapital, Ø ${eur(lev.capital)}`} />
-            {lev.same != null && <Stat label="Gleiche Zahlungen im Index" value={<span className={tone(lev.same)}>{signed(lev.same)}</span>} sub={benchName} />}
+            <Stat big label={t('Ergebnis mit Derivaten')} value={<span className={tone(lev.net)}>{signed(lev.net)}</span>} sub={t('nach {fees} Gebühren, vor Steuern', { fees: eur(lev.st.fees) })} />
+            <Stat label={t('Positionen')} value={lev.count} sub={t('{n} abgeschlossen, {p} im Plus', { n: lev.closed, p: lev.closed ? pct(lev.wins / lev.closed) : '–' })} />
+            <Stat label={t('Je eingesetztem Euro')} value={<span className={tone(lev.net)}>{signedPct(lev.st.buys ? lev.net / lev.st.buys : 0)}</span>} sub={t('Einsatz gesamt {v}', { v: eur(lev.st.buys) })} />
+            <Stat label={t('Alles andere')} value={<span className={tone(restGain)}>{signedPct(restBuys ? restGain / restBuys : 0)}</span>} sub={t('{gain} auf {stake}', { gain: signed(restGain), stake: eur(restBuys) })} />
+            <Stat label={t('IZF')} value={Number.isFinite(lev.st.irr) ? <span className={tone(lev.st.irr)}>{pct(lev.st.irr)}</span> : '–'} sub={t('pro Jahr aufs gebundene Kapital, Ø {v}', { v: eur(lev.capital) })} />
+            {lev.same != null && <Stat label={t('Gleiche Zahlungen im Index')} value={<span className={tone(lev.same)}>{signed(lev.same)}</span>} sub={benchName} />}
           </div>
           <p className="notice" style={{ marginTop: 14 }}>
-            {lev.net >= 0 ? 'Unterm Strich im Plus.' : 'Unterm Strich im Minus.'} Gezählt sind alle Derivate seit {day(lev.g.days[0])}, auch die längst verkauften.
-            {lev.same != null ? ` Hättest du dieselben Beträge an denselben Tagen in den Vergleichsindex gesteckt und wieder entnommen, stünden dort ${signed(lev.same)} statt ${signed(lev.st.gain)}.` : ''}
-            {' '}Im Schnitt lagen {eur(lev.capital)} in Derivaten, an {lev.active} Tagen; die Hälfte der Positionen lief höchstens {Math.round(lev.hold) === 1 ? 'einen Tag' : Math.round(lev.hold) + ' Tage'}.
+            {lev.net >= 0 ? t('Unterm Strich im Plus.') : t('Unterm Strich im Minus.')} {t('Gezählt sind alle Derivate seit {date}, auch die längst verkauften.', { date: day(lev.g.days[0]) })}
+            {lev.same != null ? ' ' + t('Hättest du dieselben Beträge an denselben Tagen in den Vergleichsindex gesteckt und wieder entnommen, stünden dort {same} statt {gain}.', { same: signed(lev.same), gain: signed(lev.st.gain) }) : ''}
+            {' '}{t('Im Schnitt lagen {capital} in Derivaten, an {days} Tagen; die Hälfte der Positionen lief höchstens {hold}.', { capital: eur(lev.capital), days: lev.active, hold: Math.round(lev.hold) === 1 ? t('einen Tag') : t('{n} Tage', { n: Math.round(lev.hold) }) })}
           </p>
         </Card>
       )}
 
-      <Card title="Assetklassen im Vergleich">
+      <Card title={t('Assetklassen im Vergleich')}>
         <DataTable rows={classes} rowKey={c => c.type} initialSort="gain" columns={[
-          { key: 'name', label: 'Assetklasse', align: 'left', value: c => TYPE_LABEL[c.type] ?? c.type, render: c => <span className="tag"><i style={{ background: color.get(c.type) }} />{TYPE_LABEL[c.type] ?? c.type}</span> },
-          { key: 'count', label: 'Positionen', hideSm: true, value: c => c.count, render: c => <>{c.count}<small>{c.closed ? `${c.wins} von ${c.closed} im Plus` : 'alle offen'}</small></> },
-          { key: 'buys', label: 'Einsatz', hideSm: true, value: c => c.st.buys, render: c => <>{eur(c.st.buys)}<small>Ø {eur0(c.capital)} gebunden</small></> },
-          { key: 'gain', label: 'Gewinn', value: c => c.net, render: c => <><span className={tone(c.net)}>{signed(c.net)}</span><small>{eur0(c.st.fees)} Gebühren</small></> },
-          { key: 'simple', label: 'Je Euro', hideSm: true, value: c => (c.st.buys ? c.net / c.st.buys : 0), render: c => <span className={tone(c.net)}>{signedPct(c.st.buys ? c.net / c.st.buys : 0)}</span> },
-          { key: 'irr', label: 'IZF', value: c => (Number.isFinite(c.st.irr) ? c.st.irr : -Infinity), render: c => (Number.isFinite(c.st.irr) ? <span className={tone(c.st.irr)}>{pct(c.st.irr)}</span> : '–') },
-          ...(bench ? [{ key: 'same', label: 'Im Index', hideSm: true, hideMd: true, value: (c: typeof classes[number]) => c.same ?? -Infinity, render: (c: typeof classes[number]) => (c.same == null ? '–' : <span className={tone(c.same)}>{signed(c.same)}</span>) }] : []),
+          { key: 'name', label: t('Assetklasse'), align: 'left', value: c => TYPE_LABEL[c.type] ?? c.type, render: c => <span className="tag"><i style={{ background: color.get(c.type) }} />{TYPE_LABEL[c.type] ?? c.type}</span> },
+          { key: 'count', label: t('Positionen'), hideSm: true, value: c => c.count, render: c => <>{c.count}<small>{c.closed ? t('{a} von {b} im Plus', { a: c.wins, b: c.closed }) : t('alle offen')}</small></> },
+          { key: 'buys', label: t('Einsatz'), hideSm: true, value: c => c.st.buys, render: c => <>{eur(c.st.buys)}<small>{t('Ø {v} gebunden', { v: eur0(c.capital) })}</small></> },
+          { key: 'gain', label: t('Gewinn'), value: c => c.net, render: c => <><span className={tone(c.net)}>{signed(c.net)}</span><small>{t('{v} Gebühren', { v: eur0(c.st.fees) })}</small></> },
+          { key: 'simple', label: t('Je Euro'), hideSm: true, value: c => (c.st.buys ? c.net / c.st.buys : 0), render: c => <span className={tone(c.net)}>{signedPct(c.st.buys ? c.net / c.st.buys : 0)}</span> },
+          { key: 'irr', label: t('IZF'), value: c => (Number.isFinite(c.st.irr) ? c.st.irr : -Infinity), render: c => (Number.isFinite(c.st.irr) ? <span className={tone(c.st.irr)}>{pct(c.st.irr)}</span> : '–') },
+          ...(bench ? [{ key: 'same', label: t('Im Index'), hideSm: true, hideMd: true, value: (c: typeof classes[number]) => c.same ?? -Infinity, render: (c: typeof classes[number]) => (c.same == null ? '–' : <span className={tone(c.same)}>{signed(c.same)}</span>) }] : []),
         ]} />
         <p className="notice" style={{ marginTop: 12 }}>
-          Alle Zahlen gelten seit dem ersten Kauf und enthalten verkaufte Positionen und Dividenden. Gewinn ist nach Gebühren und vor Steuern. „Je Euro“ teilt den Gewinn durch alles, was je in die Klasse geflossen ist; der IZF berücksichtigt zusätzlich, wie lange das Geld gebunden war.
-          {bench ? ` „Im Index“ zeigt, was dieselben Ein- und Auszahlungen im ${benchName} gebracht hätten.` : ''}
+          {t('Alle Zahlen gelten seit dem ersten Kauf und enthalten verkaufte Positionen und Dividenden. Gewinn ist nach Gebühren und vor Steuern. „Je Euro“ teilt den Gewinn durch alles, was je in die Klasse geflossen ist; der IZF berücksichtigt zusätzlich, wie lange das Geld gebunden war.')}
+          {bench ? ' ' + t('„Im Index“ zeigt, was dieselben Ein- und Auszahlungen im {name} gebracht hätten.', { name: benchName }) : ''}
         </p>
       </Card>
 
-      <Card title={mode === 'Gewinn' ? 'Gewinn im Zeitverlauf' : 'TTWROR im Zeitverlauf'} action={<Tabs value={mode} onChange={setMode} options={['Gewinn', 'TTWROR'] as const} />}>
+      <Card title={mode === 'Gewinn' ? t('Gewinn im Zeitverlauf') : t('TTWROR im Zeitverlauf')} action={<Tabs value={mode} onChange={setMode} options={(['Gewinn', 'TTWROR'] as const).map(id => ({ id, label: t(id) }))} />}>
         {mode === 'Gewinn'
-          ? <LineChart key="gain" title="Gewinn im Zeitverlauf" days={chart.days} series={chart.series} kind="eur" height={320} measure={measure} />
-          : <LineChart key="twr" title="TTWROR im Zeitverlauf" days={chart.days} series={chart.twr} kind="pct" height={320} />}
+          ? <LineChart key="gain" title={t('Gewinn im Zeitverlauf')} days={chart.days} series={chart.series} kind="eur" height={320} measure={measure} />
+          : <LineChart key="twr" title={t('TTWROR im Zeitverlauf')} days={chart.days} series={chart.twr} kind="pct" height={320} />}
         <Legend items={classes.map(c => ({ name: TYPE_LABEL[c.type] ?? c.type, color: color.get(c.type)!, value: mode === 'Gewinn' ? signed(c.st.gain) : signedPct(c.st.twr) }))} />
-        {mode === 'TTWROR' && <p className="notice" style={{ marginTop: 12 }}>Der TTWROR verkettet die Tagesrenditen und blendet aus, wie viel Geld jeweils investiert war. Tage ohne Bestand zählen nicht mit.{classes.filter(c => c.wiped).map(c => ` ${TYPE_LABEL[c.type] ?? c.type} stehen seit ${day(c.wiped)} bei -100 %: An dem Tag wurde der gesamte Bestand der Klasse wertlos, davon erholt sich ein verketteter Index nicht mehr, egal wie klein der Betrag war. Für diese Klasse sagen Gewinn und IZF mehr.`)}</p>}
+        {mode === 'TTWROR' && <p className="notice" style={{ marginTop: 12 }}>{t('Der TTWROR verkettet die Tagesrenditen und blendet aus, wie viel Geld jeweils investiert war. Tage ohne Bestand zählen nicht mit.')}{classes.filter(c => c.wiped).map(c => ' ' + t('{name} stehen seit {date} bei -100 %: An dem Tag wurde der gesamte Bestand der Klasse wertlos, davon erholt sich ein verketteter Index nicht mehr, egal wie klein der Betrag war. Für diese Klasse sagen Gewinn und IZF mehr.', { name: TYPE_LABEL[c.type] ?? c.type, date: day(c.wiped) }))}</p>}
       </Card>
 
-      <Card title="Gewinn pro Jahr">
+      <Card title={t('Gewinn pro Jahr')}>
         <div className="table-wrap">
           <table>
-            <thead><tr><th className="left">Jahr</th>{classes.map(c => <th key={c.type}><span className="hide-sm">{TYPE_LABEL[c.type] ?? c.type}</span><span className="only-sm">{TYPE_ONE[c.type] ?? c.type}</span></th>)}</tr></thead>
+            <thead><tr><th className="left">{t('Jahr')}</th>{classes.map(c => <th key={c.type}><span className="hide-sm">{TYPE_LABEL[c.type] ?? c.type}</span><span className="only-sm">{TYPE_ONE[c.type] ?? c.type}</span></th>)}</tr></thead>
             <tbody>{yearKeys.map(y => <tr key={y}><td className="left">{y}</td>{classes.map(c => { const v = c.years.get(y); return <td key={c.type} className={'num ' + (v ? tone(v) : 'muted')}>{v === undefined || Math.abs(v) < 0.5 ? '' : (v > 0 ? '+' : '') + eur0(v)}</td>; })}</tr>)}</tbody>
           </table>
         </div>
       </Card>
 
-      <Card title={`Alle Positionen: ${TYPE_LABEL[cur.type] ?? cur.type}`} action={<Tabs value={cur.type} onChange={setPick} options={classes.map(c => ({ id: c.type, label: TYPE_LABEL[c.type] ?? c.type }))} />}>
+      <Card title={t('Alle Positionen: {type}', { type: TYPE_LABEL[cur.type] ?? cur.type })} action={<Tabs value={cur.type} onChange={setPick} options={classes.map(c => ({ id: c.type, label: TYPE_LABEL[c.type] ?? c.type }))} />}>
         {sides.length > 1 && (
           <div className="hero-stats" style={{ marginBottom: 14 }}>
-            {sides.map(x => <Stat key={x.k} label={x.k} value={<span className={tone(x.gain)}>{signed(x.gain)}</span>} sub={`${x.n} Positionen, ${pct(x.wins / x.n)} im Plus`} />)}
+            {sides.map(x => <Stat key={x.k} label={t(x.k)} value={<span className={tone(x.gain)}>{signed(x.gain)}</span>} sub={t('{n} Positionen, {p} im Plus', { n: x.n, p: pct(x.wins / x.n) })} />)}
           </div>
         )}
         <DataTable rows={cur.hs} rowKey={h => h.isin} onRow={h => go('/h/' + h.isin)} initialSort="result" columns={[
-          { key: 'name', label: 'Name', align: 'left', value: h => h.name, render: h => <div className="name-cell"><Avatar name={h.name} isin={h.isin} /><div><b title={h.name}>{h.name}</b><small>{day(h.firstDate)}{h.shares > 0 ? ', offen' : ' bis ' + day(h.lastDate)}</small></div></div> },
-          { key: 'days', label: 'Haltedauer', hideSm: true, value: h => heldDays(h, s.today), render: h => heldDays(h, s.today) + ' T.' },
-          { key: 'stake', label: 'Einsatz', hideSm: true, value: stake, render: h => eur(stake(h)) },
-          { key: 'result', label: 'Ergebnis', value: result, render: h => <><span className={tone(result(h))}>{signed(result(h))}</span><small className={tone(result(h))}>{stake(h) ? signedPct(result(h) / stake(h)) : ''}</small></> },
+          { key: 'name', label: 'Name', align: 'left', value: h => h.name, render: h => <div className="name-cell"><Avatar name={h.name} isin={h.isin} /><div><b title={h.name}>{h.name}</b><small>{h.shares > 0 ? t('{from}, offen', { from: day(h.firstDate) }) : t('{from} bis {to}', { from: day(h.firstDate), to: day(h.lastDate) })}</small></div></div> },
+          { key: 'days', label: t('Haltedauer'), hideSm: true, value: h => heldDays(h, s.today), render: h => t('{n} T.', { n: heldDays(h, s.today) }) },
+          { key: 'stake', label: t('Einsatz'), hideSm: true, value: stake, render: h => eur(stake(h)) },
+          { key: 'result', label: t('Ergebnis'), value: result, render: h => <><span className={tone(result(h))}>{signed(result(h))}</span><small className={tone(result(h))}>{stake(h) ? signedPct(result(h) / stake(h)) : ''}</small></> },
         ]} />
       </Card>
     </div>

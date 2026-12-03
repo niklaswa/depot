@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { eur0, isoOf, OTHER, pct, SERIES } from './format';
 import { Legend } from './ui';
+import { t as tr, td } from './i18n';
 
 // Land mask on a 2 degree grid, one hex string per row from 82° north to 56° south (generated from Natural Earth 1:110m).
 const LAND_ROWS = ["000000000017ff3fffffe000000000000040000000000", "00000000061df0ffffff0000f8000000003c000000000", "000000030027c3ffffff8000200000000006000000000", "0000000038afc007ffff00000000030007ffc001d8000", "0000000e88b7b003fffe000000000c003ffffec000000", "80180009fc33fc00fffa00000300041dffffffffffffe", "00ffffffffffffffffffffffe00fff120000000000020", "1fffffffffffffffffffffff800140020000000000000", "cfffffffffffffffffffffff061400000000000000000", "00fffffffff8034078000003e7fffffffffffffffffff", "01fdffffffe01e0038000007e7ffffffffffffffff2f0", "007807ffffe01e4000000007e3ffffffffffffff82200", "001001fffff80fe000000182c7fffffffffffffe00f00", "0080007fffff9ff8000003820ffffffffffffffc00e00", "0000007fffff9ffc000006cfffffffffffffffffc0800", "0000003ffffffffc000000dfffffffffffffffff40000", "00000017ffffff460000007fffffffffffffffff40000", "0000000fffffffc10000007ffffffffffffffffe40000", "0000000fffffff600000007f7f97cffffffffffc00000", "0000000ffffffe00000007f19f03cffffffffff8c0000", "0000000ffffffc00000003c26f7fe7ffffffffe080000", "0000000ffffff000000007c02dffe7fffffff84080000", "00000007fffff0000000018740ffe7fffffffe6300000", "00000003fffff000000001fe022ffffffffffc4f00000", "00000001ffffc000000003ff000ffffffffffc1800000", "00000000ffff8000000007ffef7ffffffffffe0000000", "000000003fc04000000007ffffffdffffffffe0000000", "000000005f80400000001fffffefe7fffffffc0000000", "000000002f80000000001fffffe7f41ffffffc0000000", "000000000780c00000003ffffff7ff07fffff20000000", "000000000786100000007ffffffbfe07fcff000000000", "0000000003cc020000003ffffff9fe03f07e800000000", "0000000000fc000000003ffffff9f801e07f020000000", "00000000000f000000007ffffffde001c01f020000000", "000000000003000000003ffffffe8001c01f820000000", "0000000000010f0000003fffffff3000c013008000000", "000000000000aff000001fffffffe000a012000000000", "0000000000001ff800000fffffffe0002000008000000", "0000000000001fff00000687ffffc000002c180000000", "0000000000001fff80000001ffff80000014380000000", "0000000000003fff80000001ffff000000187a0000000", "0000000000003fffe0000003fffe0000000c781800000", "0000000000003ffffc000001fffc00000006762b80000", "0000000000007fffff000000fffc000000020101e0000", "0000000000003fffff800000fffc00000001c001f0800", "0000000000001fffff000000fffc000000000880d0200", "0000000000001ffffe0000007ffc00000000000000000", "0000000000000ffffe000000fffc20000000001c40000", "0000000000000ffffe000000fffc2000000000fc60040", "00000000000003fffc000000fff8e000000001fe60000", "00000000000001fffc000000fff0e000000001ffe0000", "00000000000001fffc0000007ff0c00000000ffff8080", "00000000000001fff00000007ff0c00000001ffff8000", "00000000000001ffc00000007fe0800000001ffffc000", "00000000000001ffc00000003fc0000000001ffffe000", "00000000000003ff800000003fc0000000001ffffe000", "00000000000003ff800000001f80000000000ffffe000", "00000000000003ff000000001f00000000000f07fc000", "00000000000003f8000000000000000000000801f8008", "00000000000007fc000000000000000000000000f8004", "00000000000007e000000000000000000000000000006", "00000000000007a00000000000000000000000003000c", "00000000000003c000000000000000000000000010018", "000000000000078000000000000000000000000000030", "000000000000078000000000000000000000000000000", "0000000000000f0000000000000000080000000000000", "0000000000000e0000000000000000000000000000000", "000000000000070000000000000000000000000000000", "000000000000030000000000000000000000000000000"];
@@ -24,10 +25,10 @@ const CENTER: Record<string, [number, number]> = {
   ZA: [-29, 25], EG: [26.5, 30], NG: [9.5, 8], MA: [32, -6.5], LR: [6.5, -9.5],
 };
 const AREAS = [
-  { name: 'Nordamerika', color: SERIES[0], iso: 'US CA BM KY' },
-  { name: 'Europa', color: SERIES[1], iso: 'DE GB FR CH NL IT ES SE DK NO FI BE AT IE PT PL GR HU CZ LU BG RO IS LI CY MT JE RU TR' },
-  { name: 'Asien und Pazifik', color: SERIES[2], iso: 'JP CN TW IN KR SG HK MO AU NZ ID TH MY PH VN PK KZ' },
-  { name: 'Übrige Welt', color: SERIES[3], iso: '' },
+  { name: tr('Nordamerika'), color: SERIES[0], iso: 'US CA BM KY' },
+  { name: tr('Europa'), color: SERIES[1], iso: 'DE GB FR CH NL IT ES SE DK NO FI BE AT IE PT PL GR HU CZ LU BG RO IS LI CY MT JE RU TR' },
+  { name: tr('Asien und Pazifik'), color: SERIES[2], iso: 'JP CN TW IN KR SG HK MO AU NZ ID TH MY PH VN PK KZ' },
+  { name: tr('Übrige Welt'), color: SERIES[3], iso: '' },
 ];
 const areaOf = (iso: string) => AREAS.find(a => a.iso.split(' ').includes(iso)) ?? AREAS[3];
 
@@ -42,7 +43,7 @@ function textWidth(text: string, weight: number): number {
   ruler.font = `${weight} 12px ${getComputedStyle(document.body).fontFamily}`;
   return ruler.measureText(text).width;
 }
-const pillWidth = (s: Spot, extra = '') => Math.ceil(8 + 8 + 6 + textWidth(s.key, 400) + 6 + textWidth(eur0(s.value) + extra, 600) + 10 + 4);
+const pillWidth = (s: Spot, extra = '') => Math.ceil(8 + 8 + 6 + textWidth(td(s.key), 400) + 6 + textWidth(eur0(s.value) + extra, 600) + 10 + 4);
 
 const hits = (a: Box, b: Box, pad = 4) => a.x < b.x + b.w + pad && b.x < a.x + a.w + pad && a.y < b.y + b.h + pad && b.y < a.y + a.h + pad;
 function covers(box: Box, s: Spot): boolean {
@@ -126,7 +127,7 @@ export function WorldMap({ items, total }: { items: { key: string; value: number
     <>
       <div className="worldmap" ref={box} onPointerLeave={() => setHot(undefined)}>
         {w > 0 && (
-          <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`Weltkarte der Verteilung nach Ländern: ${spots.slice(0, 5).map(s => `${s.key} ${eur0(s.value)}`).join(', ')}`} onClick={() => setHot(undefined)}>
+          <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={tr('Weltkarte der Verteilung nach Ländern: {list}', { list: spots.slice(0, 5).map(s => `${td(s.key)} ${eur0(s.value)}`).join(', ') })} onClick={() => setHot(undefined)}>
             <path className="land" d={LAND} transform={`scale(${k})`} strokeWidth={0.86} />
             {spots.map(s => (
               <g key={s.key} onPointerEnter={() => setHot(s.key)} onClick={e => { e.stopPropagation(); setHot(s.key); }}>
@@ -141,11 +142,11 @@ export function WorldMap({ items, total }: { items: { key: string; value: number
         {hotSpot && hotBox && <Pill spot={hotSpot} box={hotBox} extra={hotExtra} on />}
       </div>
       <Legend items={areas} />
-      {rest.length > 0 && <p className="chart-note">Ohne festen Ort auf der Karte: {rest.slice(0, 6).map(r => `${r.key} ${eur0(r.value)}`).join(', ')}{rest.length > 6 ? ` und ${rest.length - 6} weitere` : ''}.</p>}
+      {rest.length > 0 && <p className="chart-note">{tr('Ohne festen Ort auf der Karte: {list}', { list: rest.slice(0, 6).map(r => `${td(r.key)} ${eur0(r.value)}`).join(', ') })}{rest.length > 6 ? ' ' + tr('und {n} weitere', { n: rest.length - 6 }) : ''}.</p>}
     </>
   );
 }
 
 const Pill = ({ spot, box, extra = '', on }: { spot: Spot; box: Box; extra?: string; on?: boolean }) => (
-  <div className={'map-pill' + (on ? ' on' : '')} style={{ left: box.x, top: box.y }}><i style={{ background: spot.color }} />{spot.key}<b>{eur0(spot.value)}{extra}</b></div>
+  <div className={'map-pill' + (on ? ' on' : '')} style={{ left: box.x, top: box.y }}><i style={{ background: spot.color }} />{td(spot.key)}<b>{eur0(spot.value)}{extra}</b></div>
 );

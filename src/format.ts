@@ -1,7 +1,9 @@
-const eurFmt = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
-const eur0Fmt = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
-const pctFmt = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const numFmt = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 4 });
+import { lang, locale, t } from './i18n.ts';
+
+const eurFmt = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' });
+const eur0Fmt = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+const pctFmt = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const numFmt = new Intl.NumberFormat(locale, { maximumFractionDigits: 4 });
 
 export const eur = (v: number) => (Number.isFinite(v) ? eurFmt.format(Math.abs(v) < 0.005 ? 0 : v) : '–');
 export const eur0 = (v: number) => (Number.isFinite(v) ? eur0Fmt.format(v) : '–');
@@ -11,13 +13,15 @@ export const signedPct = (v: number) => (Number.isFinite(v) ? (v > 0.00004 ? '+'
 export const num = (v: number) => numFmt.format(v);
 export const tone = (v: number) => (!Number.isFinite(v) || Math.abs(v) < 0.00005 ? '' : v > 0 ? 'pos' : 'neg');
 export const arrow = (v: number) => (!Number.isFinite(v) || Math.abs(v) < 0.00005 ? '' : v > 0 ? '▲ ' : '▼ ');
-export const day = (iso: string) => iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4);
+const SEP = lang === 'de' ? '.' : '/';
+export const day = (iso: string) => iso.slice(8, 10) + SEP + iso.slice(5, 7) + SEP + iso.slice(0, 4);
 export const dayTime = (iso: string) => day(iso) + (iso.length > 10 && iso.slice(11, 16) !== '12:00' ? ' ' + iso.slice(11, 16) : '');
-export const MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+export const MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'].map(m => t(m));
 
-export const TYPE_LABEL: Record<string, string> = { stock: 'Aktien', etf: 'ETFs', fund: 'Fonds', derivative: 'Derivate', crypto: 'Kryptowährungen', bond: 'Anleihen', other: 'Sonstiges' };
-export const TYPE_ONE: Record<string, string> = { stock: 'Aktie', etf: 'ETF', fund: 'Fonds', derivative: 'Derivat', crypto: 'Krypto', bond: 'Anleihe', other: 'Sonstiges' };
-export const ACT_LABEL: Record<string, string> = { buy: 'Kauf', sell: 'Verkauf', dividend: 'Dividende', interest: 'Zinsen', transfer_in: 'Einlieferung', transfer_out: 'Auslieferung', tax: 'Steuern' };
+const tAll = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, t(v)]));
+export const TYPE_LABEL: Record<string, string> = tAll({ stock: 'Aktien', etf: 'ETFs', fund: 'Fonds', derivative: 'Derivate', crypto: 'Kryptowährungen', bond: 'Anleihen', other: 'Sonstiges' });
+export const TYPE_ONE: Record<string, string> = tAll({ stock: 'Aktie', etf: 'ETF', fund: 'Fonds', derivative: 'Derivat', crypto: 'Krypto', bond: 'Anleihe', other: 'Sonstiges' });
+export const ACT_LABEL: Record<string, string> = tAll({ buy: 'Kauf', sell: 'Verkauf', dividend: 'Dividende', interest: 'Zinsen', transfer_in: 'Einlieferung', transfer_out: 'Auslieferung', tax: 'Steuern' });
 
 /** Categorical slots in fixed order (validated for the dark surface), index 8 is the neutral "other" bucket. */
 export const SERIES = ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#0ca30c', '#9085e9', '#e66767'];

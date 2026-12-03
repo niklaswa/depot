@@ -4,6 +4,9 @@ import type { Activity } from './types';
 export interface TrItem { id: string; timestamp: string; title: string; subtitle?: string | null; icon?: string | null; amount?: { value: number; currency?: string } | null; status?: string; eventType?: string }
 export interface TrDetail { sections?: { title?: string | null; type?: string; action?: { type?: string; payload?: unknown } | null; data?: unknown }[] }
 
+/** Entries up to the depot transfer to Trade Republic belong to the imported history and are not taken over by default. */
+export const TR_HISTORY_UNTIL = '2024-02-23';
+
 export type TrKind = 'trade' | 'dividend' | 'interest' | 'tax';
 
 const TRADE = new Set(['TRADING_TRADE_EXECUTED', 'ORDER_EXECUTED', 'TRADE_INVOICE', 'TRADING_SAVINGSPLAN_EXECUTED', 'SAVINGS_PLAN_EXECUTED', 'SAVINGS_PLAN_INVOICE_CREATED', 'SAVEBACK_AGGREGATE', 'IPO_TRADE_EXECUTED', 'DIVIDEND_REINVESTMENT_TRADE_EXECUTED']);

@@ -8,6 +8,7 @@ import { parseOutbank, type CsvAccount } from '../../shared/outbank';
 import { Milestones } from '../milestones';
 import { Top } from '../main';
 import { confirmAction, toast } from '../feedback';
+import { locale, t, tn } from '../i18n';
 
 interface Account { uid: string; bank: string; name: string; iban: string; currency: string; balance: number | null; balance_at: number | null; valid_until: number; synced_at: number | null; status: 'ok' | 'error' | 'expired' }
 interface Tx { id: string; account: string; date: string; amount: number; currency: string; party: string; text: string; pending: number }
@@ -22,7 +23,7 @@ function settle(d: Draft) {
   return { end, start, low: start + d.acc.low, gap: Math.round((end - start - d.acc.sum) * 100) / 100, ok: Number.isFinite(end) && Number.isFinite(start) };
 }
 const localNumber = (v: string) => { const s = v.replace(/[^\d.,-]/g, ''); return s ? Number(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s) : NaN; };
-const stamp = (ms: number) => new Date(ms).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const stamp = (ms: number) => new Date(ms).toLocaleString(locale, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const iban = (v: string) => v.replace(/(.{4})/g, '$1 ').trim();
 const span = (from: string, to: string) => { const out: string[] = []; for (let d = Date.parse(from); d <= Date.parse(to); d += 864e5) out.push(new Date(d).toISOString().slice(0, 10)); return out; };
 
@@ -70,10 +71,10 @@ export default function Bank() {
     if (!raw) { load(); return; }
     sessionStorage.removeItem('depot.bank.result');
     const res = JSON.parse(raw) as { code?: string; state?: string; error?: string };
-    if (res.error || !res.code) { toast(res.error ? 'Die Freigabe wurde nicht erteilt.' : 'Die Bank hat keine Freigabe zurückgegeben.', 'error'); load(); return; }
+    if (res.error || !res.code) { toast(res.error ? t('Die Freigabe wurde nicht erteilt.') : t('Die Bank hat keine Freigabe zurückgegeben.'), 'error'); load(); return; }
     setBusy('finish');
     api('/bank/session', { method: 'POST', json: { code: res.code, state: res.state } })
-      .then(() => toast('Konto verbunden'), e => toast(e.message, 'error'))
+      .then(() => toast(t('Konto verbunden')), e => toast(e.message, 'error'))
       .finally(() => { setBusy(''); load(); });
   }, []);
 
@@ -84,12 +85,12 @@ export default function Bank() {
   const sync = () => {
     setBusy('sync');
     api<{ failed: number }>('/bank/sync', { method: 'POST', json: {} })
-      .then(r => toast(r.failed ? 'Der Abruf ist fehlgeschlagen.' : 'Konto aktualisiert', r.failed ? 'error' : 'ok'), e => toast(e.message, 'error'))
+      .then(r => toast(r.failed ? t('Der Abruf ist fehlgeschlagen.') : t('Konto aktualisiert'), r.failed ? 'error' : 'ok'), e => toast(e.message, 'error'))
       .finally(() => { setBusy(''); load(); });
   };
   const remove = async (a: Account) => {
-    if (!(await confirmAction('Konto trennen', a.uid.startsWith('csv-') ? `„${a.name}“ und die importierten Umsätze werden gelöscht.` : a.uid === 'tr-verrechnung' || a.uid.startsWith('scalable-') ? `„${a.name}“ wird entfernt und die gespeicherten Umsätze werden gelöscht. Beim nächsten Sync kommt es wieder.` : `„${a.name}“ wird getrennt, die Freigabe bei der Bank beendet und die gespeicherten Umsätze werden gelöscht.`, 'Trennen'))) return;
-    api('/bank/accounts/' + a.uid, { method: 'DELETE' }).then(() => { toast('Konto getrennt'); load(); }, e => toast(e.message, 'error'));
+    if (!(await confirmAction(t('Konto trennen'), a.uid.startsWith('csv-') ? t('„{name}“ und die importierten Umsätze werden gelöscht.', { name: t(a.name) }) : a.uid === 'tr-verrechnung' || a.uid.startsWith('scalable-') ? t('„{name}“ wird entfernt und die gespeicherten Umsätze werden gelöscht. Beim nächsten Sync kommt es wieder.', { name: t(a.name) }) : t('„{name}“ wird getrennt, die Freigabe bei der Bank beendet und die gespeicherten Umsätze werden gelöscht.', { name: t(a.name) }), t('Trennen')))) return;
+    api('/bank/accounts/' + a.uid, { method: 'DELETE' }).then(() => { toast(t('Konto getrennt')); load(); }, e => toast(e.message, 'error'));
   };
 
   const pickCsv = async (files: FileList | null) => {
@@ -100,9 +101,9 @@ export default function Bank() {
         for (const acc of parseOutbank(await f.text())) {
           if (found.some(d => d.acc.uid === acc.uid)) continue;
           const known = data?.accounts.find(a => a.uid === acc.uid);
-          found.push({ acc, bank: known?.bank ?? acc.bank, name: known?.name ?? `Konto …${acc.uid.slice(-4)}`, balance: known?.balance != null ? localText(known.balance) : '0', start: '' });
+          found.push({ acc, bank: known?.bank ?? acc.bank, name: known?.name ?? t('Konto …{n}', { n: acc.uid.slice(-4) }), balance: known?.balance != null ? localText(known.balance) : '0', start: '' });
         }
-      } catch (e) { toast(`${f.name}: ${(e as Error).message}`, 'error'); }
+      } catch (e) { toast(`${f.name}: ${t((e as Error).message)}`, 'error'); }
     }
     if (file.current) file.current.value = '';
     if (found.length) setDrafts(found.sort((a, b) => a.acc.first.localeCompare(b.acc.first)));
@@ -116,10 +117,10 @@ export default function Bank() {
       for (const d of drafts) {
         const { end, gap } = settle(d);
         // What the file does not explain is booked as one labelled row after its last entry, so start and end both hold.
-        const rows = Math.abs(gap) > 0.005 ? [...d.acc.rows, { id: d.acc.uid + ':ausgleich', date: d.acc.last, amount: gap, party: 'Ausgleich', text: 'Nicht in der Datei enthalten' }] : d.acc.rows;
+        const rows = Math.abs(gap) > 0.005 ? [...d.acc.rows, { id: d.acc.uid + ':ausgleich', date: d.acc.last, amount: gap, party: t('Ausgleich'), text: t('Nicht in der Datei enthalten') }] : d.acc.rows;
         await api('/bank/push', { method: 'POST', json: { uid: d.acc.uid, bank: d.bank.trim(), name: d.name.trim(), iban: d.acc.iban, balance: end, transactions: rows } });
       }
-      toast(drafts.length === 1 ? 'Konto importiert' : `${drafts.length} Konten importiert`);
+      toast(drafts.length === 1 ? t('Konto importiert') : t('{n} Konten importiert', { n: drafts.length }));
       setDrafts(null);
     } catch (e) { toast((e as Error).message, 'error'); }
     setBusy('');
@@ -174,19 +175,19 @@ export default function Bank() {
     return { days: wealthAll.days.slice(from), cash: wealthAll.cash.slice(from), depot: wealthAll.depot.slice(from), paid: wealthAll.paid.slice(from), partial: wealthAll.partial.filter(p => p.first > wealthAll.days[from]) };
   }, [wealthAll, cut]);
   const wealthSeries = useMemo(() => wealth && [
-    { name: 'Guthaben', data: wealth.cash, color: SERIES[1], area: true, stack: 'wealth' },
-    { name: 'Depot', data: wealth.depot, color: SERIES[0], area: true, stack: 'wealth' },
-    { name: 'Guthaben + investiert', data: wealth.cash.map((c, i) => c + wealth.paid[i]), color: T.soft, dashed: true },
+    { name: t('Guthaben'), data: wealth.cash, color: SERIES[1], area: true, stack: 'wealth' },
+    { name: t('Depot'), data: wealth.depot, color: SERIES[0], area: true, stack: 'wealth' },
+    { name: t('Guthaben + investiert'), data: wealth.cash.map((c, i) => c + wealth.paid[i]), color: T.soft, dashed: true },
   ], [wealth]);
   const wealthTip = useCallback((i: number) => {
     if (!wealth) return [];
     const gain = wealth.depot[i] - wealth.paid[i];
     return [
-      { color: T.text, name: 'Gesamtvermögen', value: eur(wealth.cash[i] + wealth.depot[i]) },
-      { color: SERIES[0], name: 'Depot', value: eur(wealth.depot[i]) },
-      { color: SERIES[1], name: 'Guthaben', value: eur(wealth.cash[i]) },
-      { color: T.soft, name: 'Im Depot investiert', value: eur(wealth.paid[i]) },
-      { color: gain < 0 ? T.bad : T.good, name: 'Kursgewinn', value: signed(gain) },
+      { color: T.text, name: t('Gesamtvermögen'), value: eur(wealth.cash[i] + wealth.depot[i]) },
+      { color: SERIES[0], name: t('Depot'), value: eur(wealth.depot[i]) },
+      { color: SERIES[1], name: t('Guthaben'), value: eur(wealth.cash[i]) },
+      { color: T.soft, name: t('Im Depot investiert'), value: eur(wealth.paid[i]) },
+      { color: gain < 0 ? T.bad : T.good, name: t('Kursgewinn'), value: signed(gain) },
     ];
   }, [wealth]);
   const wealthSpan = (i0: number, i1: number): Measure[] => {
@@ -194,19 +195,19 @@ export default function Bank() {
     const at = (i: number) => wealth.cash[i] + wealth.depot[i], d = at(i1) - at(i0);
     const dDepot = wealth.depot[i1] - wealth.depot[i0], dCash = wealth.cash[i1] - wealth.cash[i0];
     return [
-      { label: 'Gesamtvermögen', value: `${eur0(at(i0))} → ${eur0(at(i1))}` },
-      { label: 'Veränderung', value: arrow(d) + signed(d), tone: tone(d) },
-      { label: 'Depot', value: signed(dDepot), tone: tone(dDepot) },
-      { label: 'Guthaben', value: signed(dCash), tone: tone(dCash) },
+      { label: t('Gesamtvermögen'), value: `${eur0(at(i0))} → ${eur0(at(i1))}` },
+      { label: t('Veränderung'), value: arrow(d) + signed(d), tone: tone(d) },
+      { label: t('Depot'), value: signed(dDepot), tone: tone(dDepot) },
+      { label: t('Guthaben'), value: signed(dCash), tone: tone(dCash) },
     ];
   };
 
-  const historySeries = useMemo(() => (history ? [{ name: 'Kontostand', data: history.values, color: SERIES[1], area: true }] : []), [history]);
+  const historySeries = useMemo(() => (history ? [{ name: t('Kontostand'), data: history.values, color: SERIES[1], area: true }] : []), [history]);
   const needle = q.trim().toLowerCase();
-  const rows = needle ? tx.filter(t => (t.party + ' ' + t.text).toLowerCase().includes(needle)) : tx;
+  const rows = needle ? tx.filter(r => (t(r.party) + ' ' + t(r.text)).toLowerCase().includes(needle)) : tx;
   const multi = accounts.length > 1 && !picked;
   // Two banks can both have a "Tagesgeld"; the bank is added only where a name would otherwise be ambiguous.
-  const label = (a: Account) => (accounts.filter(o => o.name === a.name).length > 1 ? `${a.name} (${a.bank.replace(/ (Capital|Bank)$/, '')})` : a.name);
+  const label = (a: Account) => (accounts.filter(o => o.name === a.name).length > 1 ? `${t(a.name)} (${a.bank.replace(/ (Capital|Bank)$/, '')})` : t(a.name));
   const nameOf = (uid: string) => { const a = accounts.find(o => o.uid === uid); return a ? label(a) : ''; };
   const stale = accounts.some(a => a.status === 'expired' || a.valid_until < Date.now());
   // Renewing is offered shortly before the consent runs out, not all the time.
@@ -214,15 +215,15 @@ export default function Bank() {
 
   return (
     <>
-      <Top title="Bankkonto" range={accounts.length > 0} filter={false} lead={accounts.length > 1 ? <Tabs value={picked ? only : 'all'} onChange={v => { setOnly(v); setShown(200); }} options={[{ id: 'all', label: 'Alle' }, ...accounts.map(a => ({ id: a.uid, label: <span className="tab-icon"><BrandIcon name={a.bank} fallback="wallet" />{label(a)}</span> }))]} /> : undefined}>
+      <Top title={t('Bankkonto')} range={accounts.length > 0} filter={false} lead={accounts.length > 1 ? <Tabs value={picked ? only : 'all'} onChange={v => { setOnly(v); setShown(200); }} options={[{ id: 'all', label: t('Alle') }, ...accounts.map(a => ({ id: a.uid, label: <span className="tab-icon"><BrandIcon name={a.bank} fallback="wallet" />{label(a)}</span> }))]} /> : undefined}>
         <input ref={file} type="file" accept=".csv,text/csv" multiple hidden onChange={e => pickCsv(e.target.files)} />
-        {data && s.status === 'ready' && <button className="btn" disabled={!!busy} onClick={() => file.current?.click()}>CSV importieren</button>}
-        {accounts.length > 0 && <button className={'btn' + (busy === 'sync' ? ' busy' : '')} disabled={!!busy} onClick={sync}>{busy === 'sync' ? 'Aktualisiere …' : 'Aktualisieren'}</button>}
-        {data?.configured && s.status === 'ready' && (!accounts.length || renew) && <button className={'btn' + (accounts.length ? '' : ' primary') + (busy === 'connect' ? ' busy' : '')} disabled={!!busy} onClick={connect}>{accounts.length ? 'Freigabe erneuern' : 'C24 verbinden'}</button>}
+        {data && s.status === 'ready' && <button className="btn" disabled={!!busy} onClick={() => file.current?.click()}>{t('CSV importieren')}</button>}
+        {accounts.length > 0 && <button className={'btn' + (busy === 'sync' ? ' busy' : '')} disabled={!!busy} onClick={sync}>{busy === 'sync' ? t('Aktualisiere …') : t('Aktualisieren')}</button>}
+        {data?.configured && s.status === 'ready' && (!accounts.length || renew) && <button className={'btn' + (accounts.length ? '' : ' primary') + (busy === 'connect' ? ' busy' : '')} disabled={!!busy} onClick={connect}>{accounts.length ? t('Freigabe erneuern') : t('C24 verbinden')}</button>}
       </Top>
       {drafts && (
-        <Card title="CSV-Import" className="csv-import">
-          <p className="soft">Für alte Konten, die sich nicht mehr verbinden lassen. Die Datei enthält nur Umsätze, keinen Kontostand: Trag ein, was heute auf dem Konto liegt, bei einem aufgelösten Konto 0. Beginnt die Datei später als das Konto, gehört auch der Stand vor dem ersten Umsatz dazu.</p>
+        <Card title={t('CSV-Import')} className="csv-import">
+          <p className="soft">{t('Für alte Konten, die sich nicht mehr verbinden lassen. Die Datei enthält nur Umsätze, keinen Kontostand: Trag ein, was heute auf dem Konto liegt, bei einem aufgelösten Konto 0. Beginnt die Datei später als das Konto, gehört auch der Stand vor dem ersten Umsatz dazu.')}</p>
           <div className="csv-drafts">
             {drafts.map(d => {
               const known = accounts.some(a => a.uid === d.acc.uid), st = settle(d), need = Math.max(0, -d.acc.low);
@@ -230,67 +231,67 @@ export default function Bank() {
                 <div key={d.acc.uid} className="csv-draft">
                   <BrandIcon name={d.bank} fallback="wallet" />
                   <div className="csv-fields">
-                    <label>Name<input value={d.name} maxLength={60} onChange={e => setDraft(d.acc.uid, { name: e.target.value })} /></label>
-                    <label>Bank<input value={d.bank} maxLength={60} onChange={e => setDraft(d.acc.uid, { bank: e.target.value })} /></label>
-                    <label>Kontostand heute<input value={d.balance} inputMode="decimal" className="num" onChange={e => setDraft(d.acc.uid, { balance: e.target.value })} /></label>
-                    <label>Stand vor dem ersten Umsatz<input value={d.start} inputMode="decimal" className="num" placeholder={Number.isFinite(st.end) ? localText(st.end - d.acc.sum) : ''} onChange={e => setDraft(d.acc.uid, { start: e.target.value })} /></label>
+                    <label>{t('Name')}<input value={d.name} maxLength={60} onChange={e => setDraft(d.acc.uid, { name: e.target.value })} /></label>
+                    <label>{t('Bank')}<input value={d.bank} maxLength={60} onChange={e => setDraft(d.acc.uid, { bank: e.target.value })} /></label>
+                    <label>{t('Kontostand heute')}<input value={d.balance} inputMode="decimal" className="num" onChange={e => setDraft(d.acc.uid, { balance: e.target.value })} /></label>
+                    <label>{t('Stand vor dem ersten Umsatz')}<input value={d.start} inputMode="decimal" className="num" placeholder={Number.isFinite(st.end) ? localText(st.end - d.acc.sum) : ''} onChange={e => setDraft(d.acc.uid, { start: e.target.value })} /></label>
                   </div>
-                  <small>{d.acc.iban ? <span className="num bank-iban">{iban(d.acc.iban)}</span> : null}<span>{d.acc.rows.length} Umsätze, {day(d.acc.first)} bis {day(d.acc.last)}</span><span>Summe der Umsätze {signed(d.acc.sum)}</span>{known ? <span>ersetzt den bisherigen Import</span> : null}</small>
-                  {st.ok && st.low < -0.005 && <p className="csv-warn">Mit diesen Werten läge das Konto zeitweise im Minus, am tiefsten bei {eur(st.low)} am {day(d.acc.lowDay)}. War es das nicht, fehlt der Stand vor dem ersten Umsatz: Er muss mindestens {eur(need)} betragen haben. <button type="button" className="chip" onClick={() => setDraft(d.acc.uid, { start: localText(need) })}>{eur(need)} eintragen</button></p>}
-                  {st.ok && Math.abs(st.gap) > 0.005 && <p className="csv-warn">Anfang, Umsätze und heutiger Stand gehen nicht auf. Die fehlenden {signed(st.gap)} werden als Zeile „Ausgleich“ am {day(d.acc.last)} gebucht, dem Tag des letzten Umsatzes.</p>}
+                  <small>{d.acc.iban ? <span className="num bank-iban">{iban(d.acc.iban)}</span> : null}<span>{d.acc.rows.length === 1 ? t('{n} Umsatz, {from} bis {to}', { n: 1, from: day(d.acc.first), to: day(d.acc.last) }) : t('{n} Umsätze, {from} bis {to}', { n: d.acc.rows.length, from: day(d.acc.first), to: day(d.acc.last) })}</span><span>{t('Summe der Umsätze {sum}', { sum: signed(d.acc.sum) })}</span>{known ? <span>{t('ersetzt den bisherigen Import')}</span> : null}</small>
+                  {st.ok && st.low < -0.005 && <p className="csv-warn">{tn('Mit diesen Werten läge das Konto zeitweise im Minus, am tiefsten bei {low} am {day}. War es das nicht, fehlt der Stand vor dem ersten Umsatz: Er muss mindestens {need} betragen haben. {button}', { low: eur(st.low), day: day(d.acc.lowDay), need: eur(need), button: <button type="button" className="chip" onClick={() => setDraft(d.acc.uid, { start: localText(need) })}>{t('{need} eintragen', { need: eur(need) })}</button> })}</p>}
+                  {st.ok && Math.abs(st.gap) > 0.005 && <p className="csv-warn">{t('Anfang, Umsätze und heutiger Stand gehen nicht auf. Die fehlenden {gap} werden als Zeile „Ausgleich“ am {day} gebucht, dem Tag des letzten Umsatzes.', { gap: signed(st.gap), day: day(d.acc.last) })}</p>}
                 </div>
               );
             })}
           </div>
           <div className="csv-actions">
-            <button className={'btn primary' + (busy === 'csv' ? ' busy' : '')} disabled={!!busy || !draftsOk} onClick={importCsv}>{busy === 'csv' ? 'Importiere …' : drafts.length === 1 ? 'Konto importieren' : `${drafts.length} Konten importieren`}</button>
-            <button className="btn" disabled={!!busy} onClick={() => setDrafts(null)}>Abbrechen</button>
+            <button className={'btn primary' + (busy === 'csv' ? ' busy' : '')} disabled={!!busy || !draftsOk} onClick={importCsv}>{busy === 'csv' ? t('Importiere …') : drafts.length === 1 ? t('Konto importieren') : t('{n} Konten importieren', { n: drafts.length })}</button>
+            <button className="btn" disabled={!!busy} onClick={() => setDrafts(null)}>{t('Abbrechen')}</button>
           </div>
         </Card>
       )}
-      {err ? <Card><p className="empty">{err}</p></Card> : !data || busy === 'finish' ? <Card><p className="empty">{busy === 'finish' ? 'Konto wird verbunden, die Umsätze werden geladen …' : 'Lädt …'}</p></Card> : !accounts.length ? (
-        <Card title="Bankkonto verbinden">
-          <p className="soft">Depot zeigt Kontostand und Umsätze deines C24-Kontos und rechnet das Guthaben in dein Gesamtvermögen ein. Die Freigabe erteilst du direkt bei C24, Depot sieht deine Zugangsdaten nicht. Sie gilt für eine begrenzte Zeit und lässt sich jederzeit beenden. Alte Konten kommen über „CSV importieren“ aus einem Outbank-Export dazu.</p>
-          {!data.configured && <p className="notice" style={{ marginTop: 12 }}>Die Bankanbindung ist auf diesem Server noch nicht eingerichtet.</p>}
+      {err ? <Card><p className="empty">{err}</p></Card> : !data || busy === 'finish' ? <Card><p className="empty">{busy === 'finish' ? t('Konto wird verbunden, die Umsätze werden geladen …') : t('Lädt …')}</p></Card> : !accounts.length ? (
+        <Card title={t('Bankkonto verbinden')}>
+          <p className="soft">{t('Depot zeigt Kontostand und Umsätze deines C24-Kontos und rechnet das Guthaben in dein Gesamtvermögen ein. Die Freigabe erteilst du direkt bei C24, Depot sieht deine Zugangsdaten nicht. Sie gilt für eine begrenzte Zeit und lässt sich jederzeit beenden. Alte Konten kommen über „CSV importieren“ aus einem Outbank-Export dazu.')}</p>
+          {!data.configured && <p className="notice" style={{ marginTop: 12 }}>{t('Die Bankanbindung ist auf diesem Server noch nicht eingerichtet.')}</p>}
         </Card>
       ) : (
         <div className="stack">
           <Card>
             <div className="hero-stats four">
-              <Stat label="Kontostand" value={eur(cash)} sub={scope.some(a => a.balance_at) ? 'Stand ' + stamp(Math.max(...scope.map(a => a.balance_at ?? 0))) : 'noch nicht abgerufen'} />
-              <Stat label="Depotwert" value={eur(depot)} sub="alle Portfolios" />
-              <Stat label="Gesamtvermögen" value={eur(allCash + depot)} sub={depot + allCash > 0 ? `${Math.round((allCash / (allCash + depot)) * 100)} % Guthaben${picked ? ', alle Konten' : ''}` : undefined} />
-              <Stat label="Letzte 30 Tage" value={<span className={tone(month.inflow + month.outflow)}>{signed(month.inflow + month.outflow)}</span>} sub={`${eur(month.inflow)} ein · ${eur(-month.outflow)} aus`} />
+              <Stat label={t('Kontostand')} value={eur(cash)} sub={scope.some(a => a.balance_at) ? t('Stand {time}', { time: stamp(Math.max(...scope.map(a => a.balance_at ?? 0))) }) : t('noch nicht abgerufen')} />
+              <Stat label={t('Depotwert')} value={eur(depot)} sub={t('alle Portfolios')} />
+              <Stat label={t('Gesamtvermögen')} value={eur(allCash + depot)} sub={depot + allCash > 0 ? t(picked ? '{pct} % Guthaben, alle Konten' : '{pct} % Guthaben', { pct: Math.round((allCash / (allCash + depot)) * 100) }) : undefined} />
+              <Stat label={t('Letzte 30 Tage')} value={<span className={tone(month.inflow + month.outflow)}>{signed(month.inflow + month.outflow)}</span>} sub={t('{in} ein · {out} aus', { in: eur(month.inflow), out: eur(-month.outflow) })} />
             </div>
-            {stale && <p className="notice" style={{ marginTop: 14 }}>Die Freigabe bei der Bank ist abgelaufen. Erneuere sie, damit wieder Umsätze ankommen.</p>}
+            {stale && <p className="notice" style={{ marginTop: 14 }}>{t('Die Freigabe bei der Bank ist abgelaufen. Erneuere sie, damit wieder Umsätze ankommen.')}</p>}
           </Card>
           {wealth && wealthSeries && (
-            <Card title="Gesamtvermögen">
-              <LineChart title="Gesamtvermögen" days={wealth.days} series={wealthSeries} kind="eur" height={320} tipRows={wealthTip} measure={wealthSpan} />
-              <Legend items={[{ name: 'Depot', color: SERIES[0] }, { name: 'Guthaben', color: SERIES[1] }, { name: 'Guthaben + investiert', color: T.soft }]} />
-              <p className="chart-note">Die Oberkante ist dein Gesamtvermögen. Die gestrichelte Linie zeigt Guthaben plus das im Depot investierte Geld, der Abstand zur Oberkante ist der Kursgewinn.{wealth.partial.map(p => ` „${label(p.account)}“ zählt erst ab dem ${day(p.first)}, ältere Umsätze liefert die Bank nicht.`).join('')}</p>
+            <Card title={t('Gesamtvermögen')}>
+              <LineChart title={t('Gesamtvermögen')} days={wealth.days} series={wealthSeries} kind="eur" height={320} tipRows={wealthTip} measure={wealthSpan} />
+              <Legend items={[{ name: t('Depot'), color: SERIES[0] }, { name: t('Guthaben'), color: SERIES[1] }, { name: t('Guthaben + investiert'), color: T.soft }]} />
+              <p className="chart-note">{t('Die Oberkante ist dein Gesamtvermögen. Die gestrichelte Linie zeigt Guthaben plus das im Depot investierte Geld, der Abstand zur Oberkante ist der Kursgewinn.')}{wealth.partial.map(p => ' ' + t('„{name}“ zählt erst ab dem {day}, ältere Umsätze liefert die Bank nicht.', { name: label(p.account), day: day(p.first) })).join('')}</p>
             </Card>
           )}
-          {wealthAll && <Milestones wealth={wealthAll} notes={wealthAll.partial.filter(p => p.first > wealthAll.days[0]).map(p => `„${label(p.account)}“ zählt erst ab dem ${day(p.first)}.`)} />}
-          {history && <Card title="Kontostand"><LineChart title="Kontostand" days={history.days} series={historySeries} kind="eur" height={240} /></Card>}
-          <Card title="Umsätze" action={<input className="bank-search" value={q} onChange={e => setQ(e.target.value)} placeholder="Umsätze durchsuchen" aria-label="Umsätze durchsuchen" />}>
-            <DataTable rows={rows.slice(0, shown)} rowKey={r => r.id} initialSort="date" empty={needle ? 'Kein Umsatz passt zur Suche' : 'Noch keine Umsätze'} columns={[
-              { key: 'date', label: 'Datum', align: 'left', value: r => r.date, render: r => <span className="num">{day(r.date)}</span> },
-              { key: 'party', label: 'Empfänger / Absender', align: 'left', value: r => r.party || r.text, render: r => <div className="bank-row"><b>{r.party || r.text || 'Umsatz'}{r.pending ? <span className="pill">vorgemerkt</span> : null}</b>{(r.party && r.text) || multi ? <small>{[multi ? nameOf(r.account) : '', r.party ? r.text : ''].filter(Boolean).join(' · ')}</small> : null}</div> },
-              { key: 'amount', label: 'Betrag', value: r => r.amount, render: r => <span className={'num ' + tone(r.amount)}>{signed(r.amount)}</span> },
+          {wealthAll && <Milestones wealth={wealthAll} notes={wealthAll.partial.filter(p => p.first > wealthAll.days[0]).map(p => t('„{name}“ zählt erst ab dem {day}.', { name: label(p.account), day: day(p.first) }))} />}
+          {history && <Card title={t('Kontostand')}><LineChart title={t('Kontostand')} days={history.days} series={historySeries} kind="eur" height={240} /></Card>}
+          <Card title={t('Umsätze')} action={<input className="bank-search" value={q} onChange={e => setQ(e.target.value)} placeholder={t('Umsätze durchsuchen')} aria-label={t('Umsätze durchsuchen')} />}>
+            <DataTable rows={rows.slice(0, shown)} rowKey={r => r.id} initialSort="date" empty={needle ? t('Kein Umsatz passt zur Suche') : t('Noch keine Umsätze')} columns={[
+              { key: 'date', label: t('Datum'), align: 'left', value: r => r.date, render: r => <span className="num">{day(r.date)}</span> },
+              { key: 'party', label: t('Empfänger / Absender'), align: 'left', value: r => r.party || r.text, render: r => <div className="bank-row"><b>{t(r.party) || t(r.text) || t('Umsatz')}{r.pending ? <span className="pill">{t('vorgemerkt')}</span> : null}</b>{(r.party && r.text) || multi ? <small>{[multi ? nameOf(r.account) : '', r.party ? t(r.text) : ''].filter(Boolean).join(' · ')}</small> : null}</div> },
+              { key: 'amount', label: t('Betrag'), value: r => r.amount, render: r => <span className={'num ' + tone(r.amount)}>{signed(r.amount)}</span> },
             ]} />
-            {rows.length > shown && <div className="bank-more"><button className="chip" onClick={() => setShown(shown + 400)}>Ältere Umsätze zeigen ({rows.length - shown})</button></div>}
+            {rows.length > shown && <div className="bank-more"><button className="chip" onClick={() => setShown(shown + 400)}>{t('Ältere Umsätze zeigen ({n})', { n: rows.length - shown })}</button></div>}
           </Card>
-          <Card title={accounts.length > 1 ? 'Verbundene Konten' : 'Verbundenes Konto'}>
+          <Card title={accounts.length > 1 ? t('Verbundene Konten') : t('Verbundenes Konto')}>
             <div className="bank-accounts">
               {accounts.map(a => (
                 <div key={a.uid} className="bank-account">
-                  <BrandIcon name={a.bank} fallback="wallet" /><div><b>{a.name}</b>{a.bank && <small>{a.bank}</small>}{a.iban && <small className="num bank-iban">{iban(a.iban)}</small>}</div>
+                  <BrandIcon name={a.bank} fallback="wallet" /><div><b>{t(a.name)}</b>{a.bank && <small>{a.bank}</small>}{a.iban && <small className="num bank-iban">{iban(a.iban)}</small>}</div>
                   <div className="bank-meta">
                     <span className="num">{a.balance == null ? '–' : eur(a.balance)}</span>
-                    <small>{a.uid.startsWith('csv-') ? 'Aus einem CSV-Import' : a.uid === 'tr-verrechnung' ? 'Über den Trade-Republic-Sync' : a.uid.startsWith('scalable-') ? 'Über das Scalable-Sync-Skript' : a.status === 'expired' || a.valid_until < Date.now() ? 'Freigabe abgelaufen' : a.status === 'error' ? 'Letzter Abruf fehlgeschlagen' : `Freigabe bis ${day(new Date(a.valid_until).toISOString())}`}{a.synced_at ? ` · ${a.uid.startsWith('csv-') ? 'importiert' : 'abgerufen'} ${stamp(a.synced_at)}` : ''}</small>
+                    <small>{a.uid.startsWith('csv-') ? t('Aus einem CSV-Import') : a.uid === 'tr-verrechnung' ? t('Über den Trade-Republic-Sync') : a.uid.startsWith('scalable-') ? t('Über das Scalable-Sync-Skript') : a.status === 'expired' || a.valid_until < Date.now() ? t('Freigabe abgelaufen') : a.status === 'error' ? t('Letzter Abruf fehlgeschlagen') : t('Freigabe bis {day}', { day: day(new Date(a.valid_until).toISOString()) })}{a.synced_at ? ' · ' + t(a.uid.startsWith('csv-') ? 'importiert {time}' : 'abgerufen {time}', { time: stamp(a.synced_at) }) : ''}</small>
                   </div>
-                  <button className="chip" onClick={() => remove(a)}>{a.uid.startsWith('csv-') ? 'Löschen' : 'Trennen'}</button>
+                  <button className="chip" onClick={() => remove(a)}>{a.uid.startsWith('csv-') ? t('Löschen') : t('Trennen')}</button>
                 </div>
               ))}
             </div>

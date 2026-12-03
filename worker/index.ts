@@ -1,11 +1,14 @@
+import type { Lang } from '../shared/i18n';
 import type { Activity, Instrument, PriceSeries } from '../shared/types';
 import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse } from '@simplewebauthn/server';
 import { DEMO_ISINS } from '../shared/demo';
 import { BRANDS, isBrand } from '../shared/brands';
 import { fetchHistory, fetchQuote, MASTER_VERSION, resolveInstrument, searchInstruments } from '../shared/provider';
 import { BACKUP_MAX_FILE, backupCreate, backupDelete, backupExport, BackupError, backupGet, backupList, backupRestore } from './backup';
+import { TR_HISTORY_UNTIL } from '../shared/trsync';
 import { TrError, trForget, trLogin, trPoll, trPreview, trStatus } from './tr';
-import { appAuth, appClaim, appDevices, appHolding, appOverview, appPair, appRevoke, appSignOut } from './app';
+import { fillHoldings } from './xray';
+import { DEMO, appAuth, appClaim, appDevices, appHolding, appOverview, appXray, appPair, appRevoke, appSignOut } from './app';
 import { bankConnect, BankError, bankPush, bankReady, bankRemove, bankSession, bankState, bankSync, type PushedAccount } from './bank';
 
 interface Env {
@@ -332,6 +335,23 @@ async function userPrices(env: Env, uid: string): Promise<string> {
   return '{' + rows.results.map(r => `${JSON.stringify(r.isin)}:${withQuote(r.series, quotes[r.isin])}`).join(',') + '}';
 }
 
+/** Language the app asks its data names in; older builds send none and get German. */
+/** Adds activities that are not there yet. Existing rows, deleted ones included, are left alone. */
+async function addActivities(env: Env, uid: string, rows: Activity[], now: number): Promise<number> {
+  let added = 0;
+  for (let i = 0; i < rows.length; i += 400) {
+    const res = await env.DB.prepare(
+      `INSERT OR IGNORE INTO activities (user_id, ${COLS.join(', ')}, deleted, updated_at)
+       SELECT ?3, ${COLS.map(c => `json_extract(value, '$.${c}')`).join(', ')}, 0, ?2 FROM json_each(?1) WHERE json_extract(value, '$.id') IS NOT NULL`,
+    ).bind(JSON.stringify(rows.slice(i, i + 400)), now, uid).run();
+    added += res.meta.changes ?? 0;
+  }
+  return added;
+}
+
+const XRAY_CRON = '20 2 * * *';
+const appLang = (req: Request): Lang => (new URL(req.url).searchParams.get('lang') === 'en' ? 'en' : 'de');
+
 async function api(req: Request, env: Env, ctx: ExecutionContext, path: string): Promise<Response> {
   const method = req.method;
   const signedIn = await auth(req, env);
@@ -341,6 +361,11 @@ async function api(req: Request, env: Env, ctx: ExecutionContext, path: string):
   }
   // The public preview may load the logos of its sample instruments, nothing else.
   const demoLogo = method === 'GET' && path.startsWith('/api/logo/') && DEMO_ISINS.includes(path.slice(10));
+  // The sample portfolio of the app, public like the preview on the website.
+  if (method === 'GET' && path === '/api/app/demo') return json(await appOverview(env, DEMO, false, {}, appLang(req)));
+  const demoHolding = method === 'GET' && path.match(/^\/api\/app\/demo\/holding\/([A-Z0-9-]{3,20})$/);
+  if (demoHolding) { const h = await appHolding(env, DEMO, demoHolding[1], {}, appLang(req)); return h ? json(h) : json({ error: 'Unbekannte Position' }, 404); }
+  if (method === 'GET' && path === '/api/app/demo/xray') return json(await appXray(env, DEMO, {}, appLang(req), new URL(req.url).searchParams.get('q') ?? ''));
   if (path === '/api/app/claim' && method === 'POST') {
     const body = (await req.json().catch(() => ({}))) as { code?: string; name?: string };
     const res = await appClaim(env, String(body.code ?? ''), String(body.name ?? ''));
@@ -368,9 +393,14 @@ async function api(req: Request, env: Env, ctx: ExecutionContext, path: string):
   if (path.startsWith('/api/app')) {
     const bearer = req.headers.get('authorization')?.replace(/^Bearer /, '') ?? '';
     const prices = async () => JSON.parse(await userPrices(env, uid)) as Record<string, PriceSeries>;
-    if (path === '/api/app' && method === 'GET') return json(await appOverview(env, uid, uid === OWNER, await prices()));
+    if (path === '/api/app' && method === 'GET') return json(await appOverview(env, uid, uid === OWNER, await prices(), appLang(req)));
     const holding = path.match(/^\/api\/app\/holding\/([A-Z0-9-]{3,20})$/);
-    if (holding && method === 'GET') { const h = await appHolding(env, uid, holding[1], await prices()); return h ? json(h) : json({ error: 'Unbekannte Position' }, 404); }
+    if (holding && method === 'GET') { const h = await appHolding(env, uid, holding[1], await prices(), appLang(req)); return h ? json(h) : json({ error: 'Unbekannte Position' }, 404); }
+    if (path === '/api/app/xray' && method === 'GET') {
+      // Lists that are missing for this user's funds are loaded in the background and show on the next visit.
+      ctx.waitUntil(fillHoldings(env, 2, uid).catch(e => console.error('xray', String(e))));
+      return json(await appXray(env, uid, await prices(), appLang(req), new URL(req.url).searchParams.get('q') ?? ''));
+    }
     // A device cannot mint further devices, pairing needs a session of the website.
     if (path === '/api/app/pair' && method === 'POST') return bearer ? json({ error: 'forbidden' }, 403) : json(await appPair(env, uid));
     if (path === '/api/app/devices' && method === 'GET') return json(await appDevices(env, uid));
@@ -390,14 +420,7 @@ async function api(req: Request, env: Env, ctx: ExecutionContext, path: string):
     const rows = body.activities ?? [];
     const have = await env.DB.prepare('SELECT COUNT(*) n FROM activities WHERE user_id = ?').bind(uid).first<{ n: number }>();
     if ((have?.n ?? 0) + rows.length > MAX_ACTIVITIES) return json({ error: `Mehr als ${MAX_ACTIVITIES} Aktivitäten pro Konto sind nicht möglich.` }, 413);
-    let added = 0;
-    for (let i = 0; i < rows.length; i += 400) {
-      const res = await env.DB.prepare(
-        `INSERT OR IGNORE INTO activities (user_id, ${COLS.join(', ')}, deleted, updated_at)
-         SELECT ?3, ${COLS.map(c => `json_extract(value, '$.${c}')`).join(', ')}, 0, ?2 FROM json_each(?1) WHERE json_extract(value, '$.id') IS NOT NULL`,
-      ).bind(JSON.stringify(rows.slice(i, i + 400)), now, uid).run();
-      added += res.meta.changes ?? 0;
-    }
+    const added = await addActivities(env, uid, rows, now);
     // Receipts imported before tax details were read get them added, nothing else is touched.
     const withMeta = rows.filter(r => r.meta).map(r => ({ id: r.id, meta: r.meta }));
     for (let i = 0; i < withMeta.length; i += 400)
@@ -488,6 +511,8 @@ async function api(req: Request, env: Env, ctx: ExecutionContext, path: string):
 
   if (path === '/api/holdings' && method === 'GET') {
     const rows = await env.DB.prepare('SELECT isin, data, updated_at FROM fund_holdings WHERE isin IN (SELECT DISTINCT isin FROM activities WHERE user_id = ? AND deleted = 0)').bind(uid).all<{ isin: string; data: string; updated_at: number }>();
+    // Lists that are missing for this user's funds are loaded in the background and show on the next visit.
+    ctx.waitUntil(fillHoldings(env, 2, uid).catch(e => console.error('xray', String(e))));
     return json('{' + rows.results.map(r => `${JSON.stringify(r.isin)}:{"at":${r.updated_at},"rows":${r.data}}`).join(',') + '}');
   }
   const fh = path.match(/^\/api\/holdings\/([A-Z0-9]{12})$/);
@@ -558,9 +583,15 @@ async function api(req: Request, env: Env, ctx: ExecutionContext, path: string):
         return json(await trLogin(env, uid, body.phone!, body.pin!));
       }
       if (path === '/api/tr/poll') return json(await trPoll(env, uid, String(body.processId ?? ''), body.code));
-      if (path === '/api/tr/preview') {
+      if (path === '/api/tr/preview' || path === '/api/tr/sync') {
         const acts = await env.DB.prepare(`SELECT ${COLS.join(', ')} FROM activities WHERE user_id = ? AND deleted = 0`).bind(uid).all<Activity>();
-        return json(await trPreview(env, uid, acts.results));
+        const preview = await trPreview(env, uid, acts.results);
+        if (path === '/api/tr/preview') return json(preview);
+        // The one-tap sync of the app takes what the website ticks by default: everything after the depot transfer.
+        const rows = preview.fresh.filter(a => a.date.slice(0, 10) > TR_HISTORY_UNTIL);
+        if (rows.length) await backupCreate(env.DB, uid, 'Vor dem Trade-Republic-Sync', true);
+        const added = rows.length ? await addActivities(env, uid, rows, Date.now()) : 0;
+        return json({ added, older: preview.fresh.length - rows.length, skipped: preview.skipped.length, cash: preview.cash });
       }
     }
   }
@@ -625,7 +656,9 @@ export default {
     }
     return env.ASSETS.fetch(req);
   },
-  async scheduled(_c: ScheduledController, env: Env): Promise<void> {
+  async scheduled(c: ScheduledController, env: Env): Promise<void> {
+    // The nightly run only looks after the fund lists, so it has the whole subrequest budget.
+    if (c.cron === XRAY_CRON) { await fillHoldings(env, 4).catch(e => console.error('xray cron', String(e))); return; }
     // Leaves room for the bank sync within the subrequest limit of one run.
     await refresh(env, 40, false);
     await bankSync(env, null).catch(e => console.error('bank cron', String(e)));

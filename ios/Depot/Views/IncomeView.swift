@@ -27,7 +27,7 @@ struct IncomeView: View {
             Amount(text: Fmt.eur(y.gross)).font(.system(size: 40, weight: .bold, design: .rounded)).contentTransition(.numericText(value: y.gross)).lineLimit(1).minimumScaleFactor(0.6)
             HStack(spacing: 10) {
                 if let p = prev, p.gross > 0 { ChangePill(value: y.gross / p.gross - 1, text: Fmt.signedPct(y.gross / p.gross - 1)); Text("zu \(String(p.year))").font(.subheadline).foregroundStyle(Color.faint) }
-                Amount(text: "netto \(Fmt.eur(y.net))").font(.subheadline).foregroundStyle(Color.soft)
+                Amount(text: L("netto \(Fmt.eur(y.net))")).font(.subheadline).foregroundStyle(Color.soft)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
@@ -52,11 +52,13 @@ struct IncomeView: View {
                     GeometryReader { geo in
                         Rectangle().fill(.clear).contentShape(.rect).onTapGesture { p in
                             guard let frame = proxy.plotFrame, let label: String = proxy.value(atX: p.x - geo[frame].origin.x), let y = Int(label) else { return }
-                            withAnimation(.snappy) { year = y }
+                            // No animation here: Swift Charts fades the highlight back and forth when the bar colors animate.
+                            year = y
                         }
                     }
                 }
                 .frame(height: 150)
+                .transaction(value: picked) { $0.animation = nil }
                 .sensoryFeedback(.selection, trigger: year)
             }
         }
@@ -76,6 +78,7 @@ struct IncomeView: View {
                 } }
                 .chartXAxis { AxisMarks { v in AxisValueLabel { if let s = v.as(String.self) { Text(String(s.prefix(1))).foregroundStyle(Color.faint) } } } }
                 .frame(height: 130)
+                .animation(.snappy, value: y.year)
             }
         }
     }
@@ -107,7 +110,7 @@ struct IncomeView: View {
                         Logo(isin: p.isin, name: p.name, size: 34)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(p.name).font(.subheadline.weight(.medium)).lineLimit(1)
-                            Text("\(p.type == "interest" ? "Zinsen" : "Dividende") · \(Fmt.day(p.date))").font(.caption).foregroundStyle(Color.faint)
+                            Text(verbatim: "\(Fmt.activity[p.type] ?? p.type) · \(Fmt.day(p.date))").font(.caption).foregroundStyle(Color.faint)
                         }
                         Spacer(minLength: 8)
                         Amount(text: Fmt.eur(p.amount)).font(.subheadline.weight(.semibold))

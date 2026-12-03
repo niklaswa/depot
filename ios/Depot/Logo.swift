@@ -9,13 +9,16 @@ actor LogoCache {
 
     init() { try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
 
-    func image(_ isin: String) async -> UIImage? {
+    /** Icon of a bank or broker, kept next to the instrument logos. */
+    func brand(_ key: String) async -> UIImage? { await image("BRAND-" + key, path: "/brand/" + key) }
+
+    func image(_ isin: String, path: String? = nil) async -> UIImage? {
         if let hit = memory.object(forKey: isin as NSString) { return hit }
         if missing.contains(isin) { return nil }
         let file = dir.appending(path: isin)
         var data = try? Data(contentsOf: file)
         if data == nil {
-            data = try? await API.shared.data("/logo/" + isin)
+            data = try? await API.shared.data(path ?? "/logo/" + isin)
             if let data { try? data.write(to: file) }
         }
         guard let data else { missing.insert(isin); return nil }
@@ -81,8 +84,11 @@ final class SVGRasterizer: NSObject, WKNavigationDelegate {
 
 struct Logo: View {
     var isin: String?
+    var brand: String?
     var name: String
     var size: CGFloat = 40
+    /** Shown instead of the initial while there is no image. */
+    var symbol: String?
     @State private var image: UIImage?
 
     var body: some View {
@@ -91,11 +97,14 @@ struct Logo: View {
                 Image(uiImage: image).resizable().scaledToFit()
             } else {
                 Color.white.opacity(0.08)
-                Text(String(name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased()).font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(Color.soft)
+                if let symbol { Image(systemName: symbol).font(.system(size: size * 0.4, weight: .semibold)).foregroundStyle(Color.soft) }
+                else { Text(String(name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased()).font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(Color.soft) }
             }
         }
         .frame(width: size, height: size)
         .clipShape(.rect(cornerRadius: size * 0.28, style: .continuous))
-        .task(id: isin) { if let isin { image = await LogoCache.shared.image(isin) } }
+        .task(id: isin ?? brand) {
+            if let isin { image = await LogoCache.shared.image(isin) } else if let brand { image = await LogoCache.shared.brand(brand) }
+        }
     }
 }

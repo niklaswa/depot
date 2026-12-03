@@ -30,13 +30,25 @@ struct RootView: View {
             Tab("Mehr", systemImage: "ellipsis.circle") { NavigationStack { MoreView() } }
         }
         .task { await store.load() }
+        // Shaking the phone hides the amounts and brings them back.
+        .onReceive(NotificationCenter.default.publisher(for: .deviceDidShake)) { _ in withAnimation(.snappy) { store.hideAmounts.toggle() } }
+        .sensoryFeedback(.impact(weight: .medium), trigger: store.hideAmounts)
+    }
+}
+
+extension Notification.Name { static let deviceDidShake = Notification.Name("deviceDidShake") }
+
+extension UIWindow {
+    open override func motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
+        super.motionEnded(motion, with: event)
+        if motion == .motionShake { NotificationCenter.default.post(name: .deviceDidShake, object: nil) }
     }
 }
 
 /** Shared frame of the tab screens: dark canvas, pull to refresh, loading and empty states. */
 struct Screen<Content: View>: View {
     @Environment(Store.self) private var store
-    var title: String
+    var title: LocalizedStringKey
     @ViewBuilder var content: (Overview) -> Content
 
     var body: some View {

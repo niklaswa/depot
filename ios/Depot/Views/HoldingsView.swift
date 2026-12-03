@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct HoldingsView: View {
-    enum Sort: String, CaseIterable, Identifiable { case value = "Wert", day = "Heute", gain = "Gewinn", name = "Name"; var id: String { rawValue } }
+    enum Sort: String, CaseIterable, Identifiable { case value = "Wert", day = "Heute", gain = "Gewinn", name = "Name"; var id: String { rawValue }; var label: LocalizedStringKey { LocalizedStringKey(rawValue) } }
     @Environment(Store.self) private var store
     @State private var sort: Sort = .value
     @State private var query = ""
@@ -55,7 +55,7 @@ struct HoldingsView: View {
         .navigationDestination(for: Holding.self) { HoldingDetailView(holding: $0) }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Menu { Picker("Sortierung", selection: $sort) { ForEach(Sort.allCases) { Text($0.rawValue).tag($0) } } } label: { Image(systemName: "arrow.up.arrow.down") }
+                Menu { Picker("Sortierung", selection: $sort) { ForEach(Sort.allCases) { Text($0.label).tag($0) } } } label: { Image(systemName: "arrow.up.arrow.down") }
                     .accessibilityLabel("Sortierung")
             }
         }
@@ -79,7 +79,7 @@ struct HoldingRow: View {
             VStack(alignment: .trailing, spacing: 3) {
                 Amount(text: Fmt.eur(h.value)).font(.subheadline.weight(.semibold))
                 let v = showDay ? h.dayPct : h.gainPct
-                Text(h.priced ? Fmt.signedPct(v) : "kein Kurs").font(.caption.weight(.medium)).monospacedDigit().foregroundStyle(h.priced ? Color.tone(v) : Color.faint)
+                Text(h.priced ? Fmt.signedPct(v) : L("kein Kurs")).font(.caption.weight(.medium)).monospacedDigit().foregroundStyle(h.priced ? Color.tone(v) : Color.faint)
             }
             .fixedSize()
         }

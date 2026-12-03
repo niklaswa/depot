@@ -6,6 +6,7 @@ import { api, PREVIEW_HINT, setPreview, Unauthorized } from './api';
 import { demoData } from '../shared/demo';
 import { toast } from './feedback';
 import { cacheClear, cacheGet, cacheSet, isNetworkError } from './offline';
+import { t } from './i18n';
 
 export const RANGES = ['1W', '1M', '3M', '6M', 'YTD', '1J', '3J', '5J', 'Max'] as const;
 export type Range = (typeof RANGES)[number];
@@ -64,7 +65,7 @@ const Ctx = createContext<Store>(null as any);
 export const useStore = () => useContext(Ctx);
 
 const localDay = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
-const PORTFOLIO_NAMES: Record<string, string> = { tr: 'Trade Republic', other: 'Weitere Depots', main: 'Mein Portfolio' };
+const PORTFOLIO_NAMES: Record<string, string> = { tr: 'Trade Republic', other: t('Weitere Depots'), main: t('Mein Portfolio') };
 const stored = <T,>(key: string, fallback: T): T => { try { return JSON.parse(localStorage.getItem(key) ?? '') as T; } catch { return fallback; } };
 
 export function rangeStartIndex(m: Model, range: Range): number {
@@ -107,7 +108,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const fail = (e: unknown) => {
     if (e instanceof Unauthorized) showDemo();
-    else { const msg = isNetworkError(e) ? 'Keine Verbindung zum Server. Bitte später erneut versuchen.' : String((e as Error).message ?? e); setError(msg); toast(msg, 'error'); setStatus(s => (s === 'ready' || s === 'demo' ? s : 'error')); }
+    else { const msg = isNetworkError(e) ? t('Keine Verbindung zum Server. Bitte später erneut versuchen.') : String((e as Error).message ?? e); setError(msg); toast(msg, 'error'); setStatus(s => (s === 'ready' || s === 'demo' ? s : 'error')); }
   };
 
   const [offline, setOffline] = useState(false);
@@ -144,7 +145,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const refreshPrices = useCallback(async (force = false) => {
     if (busy.current || inDemo.current) return;
-    if (!navigator.onLine) { if (force) toast('Ohne Verbindung lassen sich keine Kurse laden', 'info'); return; }
+    if (!navigator.onLine) { if (force) toast(t('Ohne Verbindung lassen sich keine Kurse laden'), 'info'); return; }
     busy.current = true;
     setRefreshBusy(true);
     try {
@@ -157,11 +158,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (r.processed === 0) break;
       }
       if (changed) await reload();
-      if (force) toast(changed ? 'Kurse aktualisiert' : 'Kurse sind schon aktuell');
+      if (force) toast(changed ? t('Kurse aktualisiert') : t('Kurse sind schon aktuell'));
     } catch (e) {
       // A background refresh without a connection is no reason for an error message.
       if (!isNetworkError(e)) fail(e);
-      else { if (hasSnapshot.current) setOffline(true); if (force) toast('Ohne Verbindung lassen sich keine Kurse laden', 'info'); }
+      else { if (hasSnapshot.current) setOffline(true); if (force) toast(t('Ohne Verbindung lassen sich keine Kurse laden'), 'info'); }
     } finally { busy.current = false; setRefreshing(0); setRefreshBusy(false); }
   }, [reload, status]);
 
@@ -209,7 +210,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const mutate = async (fn: () => Promise<unknown>) => {
     if (status === 'demo') { toast(PREVIEW_HINT, 'info'); return; }
-    if (!navigator.onLine) { toast('Du bist offline. Änderungen sind erst mit Verbindung möglich.', 'info'); return; }
+    if (!navigator.onLine) { toast(t('Du bist offline. Änderungen sind erst mit Verbindung möglich.'), 'info'); return; }
     try { await fn(); await reload(); } catch (e) { fail(e); throw e; }
   };
   const enter = async () => { setPreview(false); inDemo.current = false; setStatus('loading'); setFilterState(stored('depot.filter', {})); await reload(); };
@@ -225,8 +226,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     reload, refreshPrices,
     saveDoc: (kind, id, data) => mutate(() => api(`/docs/${kind}/${encodeURIComponent(id)}`, { method: 'PUT', json: data })),
     deleteDoc: (kind, id) => mutate(() => api(`/docs/${kind}/${encodeURIComponent(id)}`, { method: 'DELETE' })),
-    saveActivity: a => mutate(() => api('/activities', { method: 'PUT', json: a })).then(() => { if (status !== 'demo') toast('Aktivität gespeichert'); refreshPrices(); }),
-    deleteActivity: id => mutate(() => api('/activities/' + encodeURIComponent(id), { method: 'DELETE' })).then(() => { if (status !== 'demo') toast('Aktivität gelöscht'); }),
+    saveActivity: a => mutate(() => api('/activities', { method: 'PUT', json: a })).then(() => { if (status !== 'demo') toast(t('Aktivität gespeichert')); refreshPrices(); }),
+    deleteActivity: id => mutate(() => api('/activities/' + encodeURIComponent(id), { method: 'DELETE' })).then(() => { if (status !== 'demo') toast(t('Aktivität gelöscht')); }),
     signIn: async () => {
       const optionsJSON = await api('/auth/login/options', { method: 'POST', json: {} });
       const response = await startAuthentication({ optionsJSON });

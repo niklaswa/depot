@@ -27,6 +27,7 @@ struct MoreView: View {
                     }
                 }
             }
+            if o.user.owner, !store.demo { TrSyncCard() }
             SectionTitle(text: "Konto")
             Card {
                 VStack(spacing: 16) {
@@ -36,17 +37,19 @@ struct MoreView: View {
                         Spacer()
                     }
                     Divider().overlay(Color.cardLine)
-                    Toggle("Beträge verbergen", isOn: Bindable(store).hideAmounts).font(.subheadline)
+                    Toggle(isOn: Bindable(store).hideAmounts) {
+                        VStack(alignment: .leading, spacing: 2) { Text("Beträge verbergen").font(.subheadline); Text("Geht auch per Schütteln.").font(.caption).foregroundStyle(Color.faint) }
+                    }
                     Divider().overlay(Color.cardLine)
                     Link(destination: API.shared.base) { HStack { Text("Website öffnen"); Spacer(); Image(systemName: "arrow.up.right").font(.footnote.weight(.semibold)) }.font(.subheadline) }
                     Divider().overlay(Color.cardLine)
-                    Button(role: .destructive) { confirmSignOut = true } label: { Text("Abmelden").font(.subheadline).frame(maxWidth: .infinity, alignment: .leading) }
+                    Button(role: .destructive) { if store.demo { Task { await store.signOut() } } else { confirmSignOut = true } } label: { Text(store.demo ? LocalizedStringKey("Beispieldepot verlassen") : LocalizedStringKey("Abmelden")).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading) }
                 }
             }
-            Text("Import, Steuern und Analyse findest du auf der Website.").font(.caption).foregroundStyle(Color.faint).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
+            Text("Import, Steuern und weitere Analysen findest du auf der Website.").font(.caption).foregroundStyle(Color.faint).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
         }
         .confirmationDialog("Dieses Gerät abmelden?", isPresented: $confirmSignOut, titleVisibility: .visible) {
-            Button("Abmelden", role: .destructive) { Task { await store.signOut() } }
+            Button("Abmelden", role: .destructive) { TrLogin.clear(); Task { await store.signOut() } }
         }
     }
 
@@ -63,9 +66,9 @@ struct MoreView: View {
             }
             .frame(height: 8).padding(.top, 6)
             HStack {
-                Label { Amount(text: "Depot \(Fmt.eur0(depot))") } icon: { Circle().fill(Color.series[0]).frame(width: 8, height: 8) }
+                Label { Amount(text: L("Depot \(Fmt.eur0(depot))")) } icon: { Circle().fill(Color.series[0]).frame(width: 8, height: 8) }
                 Spacer()
-                Label { Amount(text: "Guthaben \(Fmt.eur0(bank.total))") } icon: { Circle().fill(Color.series[1]).frame(width: 8, height: 8) }
+                Label { Amount(text: L("Guthaben \(Fmt.eur0(bank.total))")) } icon: { Circle().fill(Color.series[1]).frame(width: 8, height: 8) }
             }
             .font(.footnote).foregroundStyle(Color.soft)
         }
@@ -78,7 +81,7 @@ struct MoreView: View {
             VStack(spacing: 0) {
                 ForEach(Array(bank.accounts.enumerated()), id: \.element.id) { i, a in
                     HStack(spacing: 12) {
-                        Image(systemName: "building.columns").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.series[1]).frame(width: 34, height: 34).background(Color.series[1].opacity(0.15), in: .circle)
+                        Logo(brand: a.brand, name: a.bank, size: 34, symbol: "building.columns")
                         VStack(alignment: .leading, spacing: 2) {
                             Text(a.name.isEmpty ? a.bank : a.name).font(.subheadline.weight(.medium)).lineLimit(1)
                             Text(a.bank).font(.caption).foregroundStyle(Color.faint).lineLimit(1)

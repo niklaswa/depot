@@ -1,5 +1,8 @@
-import type { Activity, Instrument, PriceSeries } from '../shared/types';
-import { breakdown, buildModel, holdingTwr, rangeStats, type Model } from '../shared/calc';
+import { dataName, type Lang } from '../shared/i18n';
+import { brandOf } from '../shared/brands';
+import { demoData } from '../shared/demo';
+import type { Activity, FundHoldings, Instrument, PriceSeries } from '../shared/types';
+import { breakdown, buildModel, holdingTwr, rangeStats, xray, type Model } from '../shared/calc';
 
 // Endpoints of the native app: figures arrive computed, so the app needs no copy of the calculation.
 
@@ -11,7 +14,14 @@ const r4 = (v: number) => (Number.isFinite(v) ? Math.round(v * 1e4) / 1e4 : 0);
 const berlinDay = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
 const sha = async (s: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
 
+/** Marks the public sample portfolio, which needs no account and no database. */
+export const DEMO = 'demo';
+
 async function load(env: AppEnv, uid: string, prices: Record<string, PriceSeries>): Promise<{ m: Model; acts: Activity[]; instruments: Instrument[] }> {
+  if (uid === DEMO) {
+    const d = demoData(berlinDay());
+    return { m: buildModel({ activities: d.activities, instruments: d.instruments, prices: d.prices, today: berlinDay() }), acts: d.activities, instruments: d.instruments };
+  }
   const [acts, inst] = await Promise.all([
     env.DB.prepare(`SELECT ${ACT_COLS} FROM activities WHERE user_id = ? AND deleted = 0 ORDER BY date`).bind(uid).all<Activity>(),
     env.DB.prepare('SELECT data FROM instruments').all<{ data: string }>(),
@@ -23,12 +33,13 @@ async function load(env: AppEnv, uid: string, prices: Record<string, PriceSeries
 const actOut = (a: Activity) => ({ id: a.id, type: a.type, date: a.date, isin: a.isin, name: a.name, shares: a.shares, price: a.price, amount: r2(a.amount), fee: r2(a.fee), tax: r2(a.tax) });
 
 /** Everything the start screens show, in one response. */
-export async function appOverview(env: AppEnv, uid: string, owner: boolean, prices: Record<string, PriceSeries>) {
+export async function appOverview(env: AppEnv, uid: string, owner: boolean, prices: Record<string, PriceSeries>, lang: Lang = 'de') {
+  const demo = uid === DEMO;
   const [{ m, acts }, me, at, bank] = await Promise.all([
     load(env, uid, prices),
-    env.DB.prepare('SELECT name FROM users WHERE id = ?').bind(uid).first<{ name: string }>(),
-    env.DB.prepare("SELECT value FROM kv WHERE key = 'prices_at'").first<{ value: string }>(),
-    owner ? env.DB.prepare('SELECT uid, bank, name, balance, balance_at FROM bank_accounts WHERE user_id = ? ORDER BY created_at').bind(uid).all<{ uid: string; bank: string; name: string; balance: number | null; balance_at: number | null }>() : null,
+    demo ? { name: lang === 'en' ? 'Sample portfolio' : 'Beispieldepot' } : env.DB.prepare('SELECT name FROM users WHERE id = ?').bind(uid).first<{ name: string }>(),
+    demo ? { value: String(Date.now()) } : env.DB.prepare("SELECT value FROM kv WHERE key = 'prices_at'").first<{ value: string }>(),
+    owner && !demo ? env.DB.prepare('SELECT uid, bank, name, balance, balance_at FROM bank_accounts WHERE user_id = ? ORDER BY created_at').bind(uid).all<{ uid: string; bank: string; name: string; balance: number | null; balance_at: number | null }>() : null,
   ]);
   const n = m.days.length;
   const names = (isin: string | null, fallback: string) => (isin && m.byIsin.get(isin)?.name) || fallback;
@@ -51,7 +62,7 @@ export async function appOverview(env: AppEnv, uid: string, owner: boolean, pric
   const payers = new Map<string, { isin: string | null; name: string; gross: number }>();
   for (const a of income) {
     const k = a.isin ?? a.name;
-    const e = payers.get(k) ?? payers.set(k, { isin: a.isin, name: names(a.isin, a.name), gross: 0 }).get(k)!;
+    const e = payers.get(k) ?? payers.set(k, { isin: a.isin, name: a.isin ? names(a.isin, a.name) : dataName(names(a.isin, a.name), lang), gross: 0 }).get(k)!;
     e.gross += a.amount;
   }
 
@@ -74,8 +85,8 @@ export async function appOverview(env: AppEnv, uid: string, owner: boolean, pric
     closed: m.holdings.filter(h => Math.abs(h.shares) <= 1e-6).map(h => ({ isin: h.isin, name: h.name, type: h.type, realized: r2(h.realized), dividends: r2(h.dividends), lastDate: h.lastDate.slice(0, 10) })).sort((a, b) => (a.lastDate < b.lastDate ? 1 : -1)),
     allocation: {
       type: breakdown(open, 'type').map(b => ({ key: b.key, value: r2(b.value) })),
-      region: breakdown(open, 'region').slice(0, 14).map(b => ({ key: b.key, value: r2(b.value) })),
-      sector: breakdown(open, 'sector').slice(0, 14).map(b => ({ key: b.key, value: r2(b.value) })),
+      region: breakdown(open, 'region').slice(0, 14).map(b => ({ key: dataName(b.key, lang), value: r2(b.value) })),
+      sector: breakdown(open, 'sector').slice(0, 14).map(b => ({ key: dataName(b.key, lang), value: r2(b.value) })),
     },
     income: {
       years: [...years.values()].sort((a, b) => a.year - b.year).map(y => ({ year: y.year, gross: r2(y.gross), net: r2(y.net), months: y.months.map(r2) })),
@@ -83,12 +94,12 @@ export async function appOverview(env: AppEnv, uid: string, owner: boolean, pric
       recent: income.slice(-40).reverse().map(a => ({ id: a.id, type: a.type, date: a.date.slice(0, 10), isin: a.isin, name: names(a.isin, a.name), amount: r2(a.amount), tax: r2(a.tax) })),
     },
     activities: acts.slice(-150).reverse().map(a => ({ ...actOut(a), name: names(a.isin, a.name) })),
-    bank: bank ? { accounts: bank.results.map(a => ({ uid: a.uid, bank: a.bank, name: a.name, balance: r2(a.balance ?? 0), at: a.balance_at ?? 0 })), total: r2(bank.results.reduce((t, a) => t + (a.balance ?? 0), 0)) } : null,
+    bank: bank ? { accounts: bank.results.map(a => ({ uid: a.uid, bank: a.bank, brand: brandOf(a.bank) ?? brandOf(a.name), name: a.name, balance: r2(a.balance ?? 0), at: a.balance_at ?? 0 })), total: r2(bank.results.reduce((t, a) => t + (a.balance ?? 0), 0)) } : null,
   };
 }
 
 /** One holding with its price history and transactions. */
-export async function appHolding(env: AppEnv, uid: string, isin: string, prices: Record<string, PriceSeries>) {
+export async function appHolding(env: AppEnv, uid: string, isin: string, prices: Record<string, PriceSeries>, lang: Lang = 'de') {
   const { m } = await load(env, uid, prices);
   const h = m.byIsin.get(isin);
   if (!h) return null;
@@ -96,12 +107,45 @@ export async function appHolding(env: AppEnv, uid: string, isin: string, prices:
   const from = Math.max(0, (m.index.get(h.firstDate.slice(0, 10)) ?? 0) - 1);
   const inst = h.inst;
   return {
-    isin, name: h.name, type: h.type, wkn: inst?.wkn, symbol: inst?.symbol, country: inst?.country, sector: inst?.sector, market: inst?.provider?.market,
+    isin, name: h.name, type: h.type, wkn: inst?.wkn, symbol: inst?.symbol, country: inst?.country && dataName(inst.country, lang), sector: inst?.sector && dataName(inst.sector, lang), market: inst?.provider?.market,
     shares: h.shares, price: r4(h.price), prevPrice: r4(h.prevPrice), value: r2(h.value), cost: r2(h.cost), avgPrice: r4(h.avgPrice),
     unrealized: r2(h.unrealized), realized: r2(h.realized), dividends: r2(h.dividends), fees: r2(h.fees), taxes: r2(h.taxes), priced: h.priced,
     twr: r4(holdingTwr(m, h, -1, n - 1)),
     start: m.days[from], prices: Array.from(px.subarray(from), r4), shareCount: Array.from(sh.subarray(from), r4),
     activities: [...h.acts].reverse().map(a => ({ ...actOut(a), realized: a.realized === undefined ? null : r2(a.realized) })),
+  };
+}
+
+const XRAY_ROWS = 150;
+
+/** The look-through of all funds. `q` searches every constituent, without it the largest ones are listed. */
+export async function appXray(env: AppEnv, uid: string, prices: Record<string, PriceSeries>, lang: Lang = 'de', q = '') {
+  const { m } = await load(env, uid, prices);
+  const open = m.holdings.filter(h => Math.abs(h.shares) > 1e-6);
+  const funds = open.filter(h => h.type === 'etf' || h.type === 'fund').map(h => h.isin);
+  const full: FundHoldings = {};
+  if (uid !== DEMO && funds.length) {
+    const rows = await env.DB.prepare(`SELECT isin, data, updated_at FROM fund_holdings WHERE isin IN (${funds.map(() => '?').join(',')})`).bind(...funds).all<{ isin: string; data: string; updated_at: number }>();
+    for (const r of rows.results) full[r.isin] = { at: r.updated_at, rows: JSON.parse(r.data) };
+  }
+  const x = xray(open, full);
+  const named = x.positions.filter(p => !p.rest);
+  const needle = q.trim().toLowerCase().slice(0, 40);
+  const hits = needle ? x.positions.filter(p => dataName(p.name, lang).toLowerCase().includes(needle) || p.key.toLowerCase().includes(needle)) : x.positions;
+  const slices = (list: { key: string; value: number }[]) => list.map(b => ({ key: dataName(b.key, lang), value: r2(b.value) }));
+  return {
+    total: r2(x.total), fundValue: r2(x.fundValue), namedValue: r2(x.namedValue),
+    count: named.length, overlap: named.filter(p => p.direct > 0 && p.via.length > 0).length,
+    top10: r2(named.slice(0, 10).reduce((t, p) => t + p.total, 0)),
+    complete: x.complete.length, funds: x.complete.length + x.partial.length, partial: x.partial,
+    at: Object.values(full).reduce((a, f) => (a ? Math.min(a, f.at) : f.at), 0),
+    matches: hits.length,
+    positions: hits.slice(0, XRAY_ROWS).map(p => ({
+      key: p.key, name: p.rest ? dataName(p.name, lang) : p.name, isin: p.rest || p.key.startsWith('NAME-') ? null : p.key,
+      direct: r2(p.direct), total: r2(p.total), rest: !!p.rest,
+      via: [...p.via].sort((a, b) => b.value - a.value).map(v => ({ fund: v.fund, value: r2(v.value) })),
+    })),
+    countries: slices(x.countries), sectors: slices(x.sectors), currencies: slices(x.currencies),
   };
 }
 

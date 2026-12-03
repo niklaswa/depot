@@ -16,13 +16,13 @@ final class Passkey: NSObject, ASAuthorizationControllerDelegate, ASAuthorizatio
     func signIn() async throws {
         let api = API.shared
         let options = try JSONSerialization.jsonObject(with: try await api.data("/auth/login/options", method: "POST", body: [:], auth: false)) as? [String: Any]
-        guard let challenge = (options?["challenge"] as? String).flatMap(Self.data(b64url:)), let host = api.base.host() else { throw APIError(message: "Unerwartete Antwort") }
+        guard let challenge = (options?["challenge"] as? String).flatMap(Self.data(b64url:)), let host = api.base.host() else { throw APIError(message: L("Unerwartete Antwort")) }
         let request = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: host).createCredentialAssertionRequest(challenge: challenge)
         let controller = ASAuthorizationController(authorizationRequests: [request])
         controller.delegate = self
         controller.presentationContextProvider = self
         let auth = try await withCheckedThrowingContinuation { (c: CheckedContinuation<ASAuthorization, Error>) in done = c; controller.performRequests() }
-        guard let cred = auth.credential as? ASAuthorizationPlatformPublicKeyCredentialAssertion else { throw APIError(message: "Dieser Passkey passt nicht.") }
+        guard let cred = auth.credential as? ASAuthorizationPlatformPublicKeyCredentialAssertion else { throw APIError(message: L("Dieser Passkey passt nicht.")) }
         let id = Self.b64url(cred.credentialID)
         let response: [String: Any] = [
             "id": id, "rawId": id, "type": "public-key", "authenticatorAttachment": "platform", "clientExtensionResults": [String: Any](),

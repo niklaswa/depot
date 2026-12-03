@@ -8,11 +8,14 @@ import { BRANDS, brandOf, isBrand, type BrandKey } from '../shared/brands';
 
 import { isCockpit, T } from './theme';
 import { Glyph, glyphFor, type GlyphName, type Tint } from './icons';
+import { lang, locale, t } from './i18n';
 
 // Chart ink follows the active theme, read when an option is built.
 const INK = T;
 const REDUCED = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const GOOD = '#35b577', BAD = '#e66767';
+/** Axis value in thousands, e.g. "12,5 Tsd.". */
+const thousands = (v: number) => t('{n} Tsd.', { n: (Math.round(v / 100) / 10).toLocaleString(locale) });
 
 export function EChart({ option, height = 300, onClick, onInit }: { option: echarts.EChartsOption; height?: number; onClick?: (p: any) => void; onInit?: (chart: echarts.ECharts) => void | (() => void) }) {
   const el = useRef<HTMLDivElement>(null);
@@ -60,7 +63,7 @@ export function lineOption(days: string[], series: LineSeries[], kind: 'eur' | '
   const fmt = kind === 'eur' ? eur : signedPct;
   // Label density follows the time span, not the number of points (forecasts are monthly).
   const span = days.length > 1 ? (Date.parse(days[days.length - 1]) - Date.parse(days[0])) / 864e5 : 0;
-  const axisFmt = (v: number) => (kind === 'eur' ? (Math.abs(v) >= 1000 ? (Math.round(v / 100) / 10).toLocaleString('de-DE') + ' Tsd.' : String(Math.round(v))) : Math.round(v * 100) + ' %');
+  const axisFmt = (v: number) => (kind === 'eur' ? (Math.abs(v) >= 1000 ? thousands(v) : String(Math.round(v))) : Math.round(v * 100) + ' %');
   return {
     animation: !REDUCED, animationDuration: 450, animationDurationUpdate: 250, animationEasing: 'cubicOut',
     grid: { left: 8, right: 20, top: series.length <= 2 ? 26 : 16, bottom: 4, containLabel: true },
@@ -74,7 +77,7 @@ export function lineOption(days: string[], series: LineSeries[], kind: 'eur' | '
         color: INK.muted, fontSize: 11, hideOverlap: true,
         // Label calendar boundaries instead of arbitrary ticks.
         interval: (i: number, v: string) => (span > 800 ? v.endsWith('-01-01') && (span < 5500 || +v.slice(0, 4) % 5 === 0) : span > 70 ? v.endsWith('-01') : span > 20 ? new Date(v).getUTCDay() === 1 : true),
-        formatter: (v: string) => (span > 800 ? v.slice(0, 4) : span > 70 ? MONTHS[+v.slice(5, 7) - 1] + (v.slice(5, 7) === '01' ? ' ' + v.slice(2, 4) : '') : v.slice(8, 10) + '.' + v.slice(5, 7) + '.'),
+        formatter: (v: string) => (span > 800 ? v.slice(0, 4) : span > 70 ? MONTHS[+v.slice(5, 7) - 1] + (v.slice(5, 7) === '01' ? ' ' + v.slice(2, 4) : '') : lang === 'de' ? v.slice(8, 10) + '.' + v.slice(5, 7) + '.' : v.slice(8, 10) + '/' + v.slice(5, 7)),
       },
     },
     yAxis: { type: 'value', scale: kind === 'eur' && !stacked, min: stacked ? (v: { min: number; max: number }) => (v.min >= -0.02 * v.max ? 0 : null) as any : undefined, position: 'left', splitLine: { lineStyle: { color: INK.grid } }, axisLabel: { color: INK.muted, fontSize: 11, formatter: axisFmt } },
@@ -160,7 +163,7 @@ export function LineChart({ title, days, series, kind, marks, height = 300, meas
     const width = c.getWidth(), center = Math.min(Math.max((x0 + x1) / 2, 130), Math.max(130, width - 130));
     return (
       <div className="chart-readout" style={{ left: center }}>
-        <header><span className="num">{day(days[lo])} bis {day(days[hi])}</span><button type="button" aria-label="Auswahl aufheben" onClick={() => setSel(null)}>✕</button></header>
+        <header><span className="num">{t('{from} bis {to}', { from: day(days[lo]), to: day(days[hi]) })}</span><button type="button" aria-label={t('Auswahl aufheben')} onClick={() => setSel(null)}>✕</button></header>
         {rows.map(r => <div key={r.label}><span>{r.label}</span><b className={'num ' + (r.tone ?? '')}>{r.value}</b></div>)}
       </div>
     );
@@ -168,10 +171,10 @@ export function LineChart({ title, days, series, kind, marks, height = 300, meas
   const body = (h: number, view: 'inline' | 'full') => (
     <>
       <div className="chart-bar">
-        <span className="muted">Bereich im Diagramm ziehen, um ihn zu messen</span>
+        <span className="muted">{t('Bereich im Diagramm ziehen, um ihn zu messen')}</span>
         <span className="spacer" />
         {view === 'inline' && (
-          <button type="button" className="icon-btn" aria-label="Vollbild" title="Vollbild" onClick={() => setFull(true)}>
+          <button type="button" className="icon-btn" aria-label={t('Vollbild')} title={t('Vollbild')} onClick={() => setFull(true)}>
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" fill="currentColor" /></svg>
           </button>
         )}
@@ -186,9 +189,9 @@ export function LineChart({ title, days, series, kind, marks, height = 300, meas
     <>
       {body(height, 'inline')}
       {full && createPortal(
-        <div className="chart-full" role="dialog" aria-label={title ?? 'Diagramm'}>
-          <header><h2>{title ?? 'Diagramm'}</h2>
-            <button type="button" className="icon-btn" aria-label="Vollbild verlassen" title="Vollbild verlassen (Esc)" onClick={() => setFull(false)}>
+        <div className="chart-full" role="dialog" aria-label={title ?? t('Diagramm')}>
+          <header><h2>{title ?? t('Diagramm')}</h2>
+            <button type="button" className="icon-btn" aria-label={t('Vollbild verlassen')} title={t('Vollbild verlassen (Esc)')} onClick={() => setFull(false)}>
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden><path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z" fill="currentColor" /></svg>
             </button></header>
           {body(Math.max(320, window.innerHeight - 170), 'full')}
@@ -208,11 +211,11 @@ export function barOption(labels: string[], series: { name: string; data: number
       formatter: (ps: any) => {
         const rows = ps.filter((p: any) => Math.abs(p.value) > 0.004);
         const total = rows.reduce((s: number, p: any) => s + p.value, 0);
-        return `<div style="color:${INK.soft};margin-bottom:4px">${ps[0].axisValue}</div>` + rows.map((p: any) => row(p.color, p.seriesName, fmt(p.value))).join('') + (rows.length > 1 && opts.stack ? row('transparent', 'Summe', fmt(total)) : '');
+        return `<div style="color:${INK.soft};margin-bottom:4px">${ps[0].axisValue}</div>` + rows.map((p: any) => row(p.color, p.seriesName, fmt(p.value))).join('') + (rows.length > 1 && opts.stack ? row('transparent', t('Summe'), fmt(total)) : '');
       },
     },
     xAxis: { type: 'category', data: labels, axisLine: { lineStyle: { color: INK.grid } }, axisTick: { show: false }, axisLabel: { color: INK.muted, fontSize: 11, hideOverlap: true } },
-    yAxis: { type: 'value', splitLine: { lineStyle: { color: INK.grid } }, axisLabel: { color: INK.muted, fontSize: 11, formatter: (v: number) => (Math.abs(v) >= 1000 ? (Math.round(v / 100) / 10).toLocaleString('de-DE') + ' Tsd.' : String(v)) } },
+    yAxis: { type: 'value', splitLine: { lineStyle: { color: INK.grid } }, axisLabel: { color: INK.muted, fontSize: 11, formatter: (v: number) => (Math.abs(v) >= 1000 ? thousands(v) : String(v)) } },
     series: series.map((s, i) => ({
       name: s.name, type: 'bar', data: s.data, stack: opts.stack ? 'a' : undefined, barMaxWidth: 28, barGap: '15%',
       itemStyle: { color: s.color, borderRadius: !opts.stack || i === series.length - 1 ? [4, 4, 0, 0] : 0, borderColor: INK.surface, borderWidth: opts.stack ? 1 : 0 },
@@ -237,7 +240,7 @@ export interface Slice { name: string; value: number; color: string }
 export function slices(items: { key: string; value: number }[], label: (k: string) => string = k => k): Slice[] {
   const top = items.slice(0, items.length > 8 ? 7 : 8).map((s, i) => ({ name: label(s.key), value: s.value, color: SERIES[i] }));
   const rest = items.slice(top.length).reduce((s, x) => s + x.value, 0);
-  if (rest > 0) top.push({ name: 'Sonstige', value: rest, color: OTHER });
+  if (rest > 0) top.push({ name: t('Sonstige'), value: rest, color: OTHER });
   return top;
 }
 
@@ -326,7 +329,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
   return createPortal(
     <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && onClose()}>
       <div className={'modal' + (wide ? ' wide' : '')} role="dialog" aria-label={title}>
-        <header><h2>{title}</h2><button className="icon-btn" onClick={onClose} aria-label="Schließen">✕</button></header>
+        <header><h2>{title}</h2><button className="icon-btn" onClick={onClose} aria-label={t('Schließen')}>✕</button></header>
         {children}
       </div>
     </div>,
@@ -335,7 +338,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
 }
 
 /** Instrument search by name, WKN or ISIN. */
-export function InstrumentSearch({ onPick, placeholder = 'Name, WKN oder ISIN' }: { onPick: (hit: SearchHit) => void; placeholder?: string }) {
+export function InstrumentSearch({ onPick, placeholder = t('Name, WKN oder ISIN') }: { onPick: (hit: SearchHit) => void; placeholder?: string }) {
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [open, setOpen] = useState(false);
@@ -359,12 +362,12 @@ export function InstrumentSearch({ onPick, placeholder = 'Name, WKN oder ISIN' }
 
 export interface Column<T> { key: string; label: string; value: (row: T) => number | string; render?: (row: T) => ReactNode; align?: 'left' | 'right'; hideSm?: boolean; hideMd?: boolean }
 
-export function DataTable<T>({ rows, columns, rowKey, onRow, initialSort, initialDir = -1, empty = 'Keine Einträge' }: { rows: T[]; columns: Column<T>[]; rowKey: (r: T) => string; onRow?: (r: T) => void; initialSort?: string; initialDir?: 1 | -1; empty?: string }) {
+export function DataTable<T>({ rows, columns, rowKey, onRow, initialSort, initialDir = -1, empty = t('Keine Einträge') }: { rows: T[]; columns: Column<T>[]; rowKey: (r: T) => string; onRow?: (r: T) => void; initialSort?: string; initialDir?: 1 | -1; empty?: string }) {
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(initialSort ? { key: initialSort, dir: initialDir } : null);
   const col = columns.find(c => c.key === sort?.key);
   const sorted = col ? [...rows].sort((a, b) => {
     const x = col.value(a), y = col.value(b);
-    return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'de')) * sort!.dir;
+    return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), lang)) * sort!.dir;
   }) : rows;
   if (!rows.length) return <p className="empty">{empty}</p>;
   return (
@@ -401,7 +404,7 @@ export function BrandIcon({ icon, name, fallback = 'folder' }: { icon?: string; 
 }
 
 /** Neutral icons offered next to the brands. */
-export const ICON_GLYPHS: Partial<Record<GlyphName, string>> = { folder: 'Ordner', wallet: 'Geldbörse', trend: 'Kurs', pie: 'Anteile', coin: 'Münze', star: 'Stern', flag: 'Flagge', tag: 'Etikett', bars: 'Balken', calendar: 'Kalender' };
+export const ICON_GLYPHS: Partial<Record<GlyphName, string>> = { folder: t('Ordner'), wallet: t('Geldbörse'), trend: t('Kurs'), pie: t('Anteile'), coin: t('Münze'), star: t('Stern'), flag: t('Flagge'), tag: t('Etikett'), bars: t('Balken'), calendar: t('Kalender') };
 
 /** Lets the owner pick the icon of a portfolio. `undefined` means "follow the name". */
 export function IconPicker({ name, value, onPick, onClose }: { name: string; value?: string; onPick: (icon: string | undefined) => void; onClose: () => void }) {
@@ -411,11 +414,11 @@ export function IconPicker({ name, value, onPick, onClose }: { name: string; val
     </button>
   );
   return (
-    <Modal title="Icon wählen" onClose={onClose}>
-      <div className="icon-grid">{option(undefined, 'Automatisch')}</div>
-      <h3 className="icon-head">Banken und Broker</h3>
+    <Modal title={t('Icon wählen')} onClose={onClose}>
+      <div className="icon-grid">{option(undefined, t('Automatisch'))}</div>
+      <h3 className="icon-head">{t('Banken und Broker')}</h3>
       <div className="icon-grid">{(Object.keys(BRANDS) as BrandKey[]).map(k => option('brand:' + k, BRANDS[k].name))}</div>
-      <h3 className="icon-head">Symbole</h3>
+      <h3 className="icon-head">{t('Symbole')}</h3>
       <div className="icon-grid">{(Object.keys(ICON_GLYPHS) as GlyphName[]).map(g => option('glyph:' + g, ICON_GLYPHS[g]!))}</div>
     </Modal>
   );

@@ -26,7 +26,7 @@ struct Card<Content: View>: View {
 }
 
 struct SectionTitle: View {
-    var text: String
+    var text: LocalizedStringKey
     var body: some View { Text(text).font(.title3.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8) }
 }
 
@@ -76,7 +76,7 @@ struct RangePicker: View {
         HStack(spacing: 0) {
             ForEach(ChartRange.allCases) { r in
                 Button { withAnimation(.snappy(duration: 0.25)) { range = r } } label: {
-                    Text(r.rawValue).font(.footnote.weight(.semibold))
+                    Text(r.label).font(.footnote.weight(.semibold))
                         .foregroundStyle(range == r ? Color.white : Color.soft)
                         .frame(maxWidth: .infinity).frame(height: 34)
                         .background { if range == r { Capsule().fill(Color.white.opacity(0.13)).matchedGeometryEffect(id: "sel", in: ns) } }
@@ -93,7 +93,7 @@ struct RangePicker: View {
 
 /** Label and value stacked, for grids of figures. */
 struct Figure: View {
-    var label: String
+    var label: LocalizedStringKey
     var value: String
     var tone: Color = .white
     var sensitive = true

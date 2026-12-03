@@ -12,7 +12,7 @@ struct Overview: Codable {
     struct Payer: Codable, Identifiable { var isin: String?; var name: String; var gross: Double; var id: String { isin ?? name } }
     struct Payment: Codable, Identifiable { var id, type, date: String; var isin: String?; var name: String; var amount, tax: Double }
     struct Income: Codable { var years: [Year]; var payers: [Payer]; var recent: [Payment] }
-    struct Account: Codable, Identifiable { var uid, bank, name: String; var balance, at: Double; var id: String { uid } }
+    struct Account: Codable, Identifiable { var uid, bank, name: String; var brand: String?; var balance, at: Double; var id: String { uid } }
     struct Bank: Codable { var accounts: [Account]; var total: Double }
     struct Closed: Codable, Identifiable { var isin, name, type: String; var realized, dividends: Double; var lastDate: String; var id: String { isin } }
 
@@ -41,6 +41,17 @@ struct Holding: Codable, Identifiable, Hashable {
     var dayPct: Double { prevPrice > 0 ? price / prevPrice - 1 : 0 }
     var dayGain: Double { prevPrice > 0 ? shares * (price - prevPrice) : 0 }
     var gainPct: Double { cost > 0 ? unrealized / cost : 0 }
+}
+
+/** The look-through of all funds, computed by the server. */
+struct Xray: Codable {
+    struct Via: Codable, Hashable { var fund: String; var value: Double }
+    struct Position: Codable, Identifiable { var key, name: String; var isin: String?; var direct, total: Double; var rest: Bool; var via: [Via]; var id: String { key } }
+    var total, fundValue, namedValue, top10, at: Double
+    var count, overlap, complete, funds, matches: Int
+    var partial: [String]
+    var positions: [Position]
+    var countries, sectors, currencies: [Overview.Slice]
 }
 
 struct Activity: Codable, Identifiable, Hashable {
@@ -78,6 +89,8 @@ struct DayGrid {
 enum ChartRange: String, CaseIterable, Identifiable {
     case w1 = "1W", m1 = "1M", m3 = "3M", m6 = "6M", ytd = "YTD", y1 = "1J", y3 = "3J", max = "Max"
     var id: String { rawValue }
+    /** German counts years with J, the other languages get their own letter from the catalog. */
+    var label: String { self == .y1 ? L("1J") : self == .y3 ? L("3J") : rawValue }
 
     /** Index of the last day before the range, `-1` for everything. */
     func anchor(in grid: DayGrid) -> Int {

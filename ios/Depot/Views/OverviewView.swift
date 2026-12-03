@@ -19,28 +19,23 @@ struct OverviewView: View {
                 tiles(stats: stats, day: day, income: o.income)
                 if let h = o.holdings, !h.isEmpty { movers(h) }
                 if let al = o.allocation { allocation(al, total: stats.value) }
+                if o.holdings?.contains(where: { $0.type == "etf" || $0.type == "fund" }) == true { XrayLink() }
                 Text("Kurse von \(Fmt.time(o.pricesAt))").font(.caption).foregroundStyle(Color.faint).padding(.top, 4)
             }
         }
         .navigationDestination(for: Holding.self) { HoldingDetailView(holding: $0) }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { store.hideAmounts.toggle() } label: { Image(systemName: store.hideAmounts ? "eye.slash" : "eye") }
-                    .accessibilityLabel(store.hideAmounts ? "Beträge zeigen" : "Beträge verbergen")
-            }
-        }
     }
 
     @ViewBuilder private func hero(grid: DayGrid, value: [Double], twr: [Double], gain: [Double], a: Int, b: Int) -> some View {
         let g = gain[b] - (a >= 0 ? gain[a] : 0), r = twr[b] / (a >= 0 ? max(twr[a], 0.0001) : 1) - 1
         VStack(alignment: .leading, spacing: 8) {
-            Text(selection == nil ? "Portfoliowert" : Fmt.day(grid.date(b))).font(.subheadline).foregroundStyle(Color.soft)
+            Text(selection == nil ? L("Portfoliowert") : Fmt.day(grid.date(b))).font(.subheadline).foregroundStyle(Color.soft)
             Amount(text: Fmt.eur(selection == nil ? (store.overview?.stats?.value ?? value[b]) : value[b]))
                 .font(.system(size: 40, weight: .bold, design: .rounded)).contentTransition(.numericText(value: value[b])).lineLimit(1).minimumScaleFactor(0.6)
             HStack(spacing: 10) {
                 ChangePill(value: r, text: Fmt.signedPct(r))
                 Amount(text: Fmt.signed(g)).font(.subheadline.weight(.medium)).foregroundStyle(Color.tone(g))
-                Text(store.range == .max ? "seit Beginn" : store.range.rawValue).font(.subheadline).foregroundStyle(Color.faint)
+                Text(store.range == .max ? L("seit Beginn") : store.range.label).font(.subheadline).foregroundStyle(Color.faint)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -57,7 +52,7 @@ struct OverviewView: View {
                 LineChart(points: sample(grid, value, from: from), baseline: sample(grid, invested, from: from), color: up ? .up : .down, axisLabel: Fmt.axis, hideAxis: store.hideAmounts, selection: $selection)
             } else {
                 let base = max(twr[from], 0.0001)
-                LineChart(points: sample(grid, twr.map { ($0 / base - 1) * 100 }, from: from), color: up ? .up : .down, axisLabel: { Fmt.axis($0) + " %" }, selection: $selection)
+                LineChart(points: sample(grid, twr.map { ($0 / base - 1) * 100 }, from: from), color: up ? .up : .down, axisLabel: { Fmt.axis($0) + Fmt.unit }, selection: $selection)
             }
         }
         .frame(height: 262)
@@ -68,10 +63,10 @@ struct OverviewView: View {
         let year = DayGrid.calendar.component(.year, from: .now)
         let thisYear = income?.years.first { $0.year == year }?.gross ?? 0
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
-            Tile(icon: "waveform.path.ecg", tint: Color(hex: 0xe36c9c), label: "Heute", value: Fmt.signed(day.gain), tone: Color.tone(day.gain), note: "\(Fmt.signedPct(day.pct)) · \(day.up) im Plus, \(day.down) im Minus")
+            Tile(icon: "waveform.path.ecg", tint: Color(hex: 0xe36c9c), label: "Heute", value: Fmt.signed(day.gain), tone: Color.tone(day.gain), note: L("\(Fmt.signedPct(day.pct)) · \(day.up) im Plus, \(day.down) im Minus"))
             Tile(icon: "arrow.up.right", tint: .up, label: "Gewinn", value: Fmt.signed(stats.gain), tone: Color.tone(stats.gain), note: "TTWROR \(Fmt.signedPct(stats.twr))")
-            Tile(icon: "eurosign.circle", tint: Color(hex: 0xf08a4b), label: "Dividenden \(String(year))", value: Fmt.eur(thisYear), note: "gesamt \(Fmt.eur(stats.dividends))")
-            Tile(icon: "percent", tint: Color(hex: 0x9d8ff0), label: "Rendite pro Jahr", value: Fmt.pct(stats.irr), tone: Color.tone(stats.irr), note: "IZF · größter Rückgang \(Fmt.pct1(stats.maxDrawdown))", sensitive: false)
+            Tile(icon: "eurosign.circle", tint: Color(hex: 0xf08a4b), label: "Dividenden \(String(year))", value: Fmt.eur(thisYear), note: L("gesamt \(Fmt.eur(stats.dividends))"))
+            Tile(icon: "percent", tint: Color(hex: 0x9d8ff0), label: "Rendite pro Jahr", value: Fmt.pct(stats.irr), tone: Color.tone(stats.irr), note: L("IZF · größter Rückgang \(Fmt.pct1(stats.maxDrawdown))"), sensitive: false)
         }
     }
 
@@ -105,7 +100,8 @@ struct OverviewView: View {
     @ViewBuilder private func allocation(_ al: Overview.Allocation, total: Double) -> some View {
         let raw = split == "type" ? al.type : split == "region" ? al.region : al.sector
         let top = Array(raw.prefix(6)), rest = raw.dropFirst(6).reduce(0) { $0 + $1.value }
-        let slices = top + (rest > 0 ? [Overview.Slice(key: "Weitere", value: rest)] : [])
+        let other = L("Weitere")
+        let slices = top + (rest > 0 ? [Overview.Slice(key: other, value: rest)] : [])
         let sum = max(slices.reduce(0) { $0 + $1.value }, 1)
         SectionTitle(text: "Aufteilung")
         Card {
@@ -114,13 +110,13 @@ struct OverviewView: View {
                 HStack(alignment: .center, spacing: 20) {
                     Chart(Array(slices.enumerated()), id: \.element.id) { i, s in
                         SectorMark(angle: .value("Wert", s.value), innerRadius: .ratio(0.64), angularInset: 1.5).cornerRadius(4)
-                            .foregroundStyle(s.key == "Weitere" ? Color.white.opacity(0.25) : Color.series[i % Color.series.count])
+                            .foregroundStyle(s.key == other ? Color.white.opacity(0.25) : Color.series[i % Color.series.count])
                     }
                     .frame(width: 124, height: 124)
                     VStack(alignment: .leading, spacing: 9) {
                         ForEach(Array(slices.enumerated()), id: \.element.id) { i, s in
                             HStack(spacing: 8) {
-                                Circle().fill(s.key == "Weitere" ? Color.white.opacity(0.25) : Color.series[i % Color.series.count]).frame(width: 8, height: 8)
+                                Circle().fill(s.key == other ? Color.white.opacity(0.25) : Color.series[i % Color.series.count]).frame(width: 8, height: 8)
                                 Text(split == "type" ? Fmt.typeMany[s.key] ?? s.key : s.key).font(.footnote).lineLimit(1)
                                 Spacer(minLength: 4)
                                 Text(Fmt.pct1(s.value / sum)).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Color.soft)
@@ -137,7 +133,7 @@ struct OverviewView: View {
 struct Tile: View {
     var icon: String
     var tint: Color
-    var label: String
+    var label: LocalizedStringKey
     var value: String
     var tone: Color = .white
     var note: String
