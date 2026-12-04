@@ -63,8 +63,26 @@ const en: Record<string, string> = {
   'Du könntest Kursgewinne von rund {stocks} bei Aktien oder {funds} bei Aktienfonds steuerfrei realisieren und direkt wieder kaufen.':
     'You could realise price gains of around {stocks} on stocks or {funds} on equity funds tax-free and buy back straight away.',
   Anteile: 'Shares', 'je Anteil': 'per share', 'auf den Jahresgewinn begrenzt': "capped at the year's gain",
-  'Die Vorabpauschale für {prev} wird im Januar {year} gebucht. Gerechnet ist mit dem Kurs vom 1. Januar, dem Basiszins von {rate} und dem heutigen Kurs als Jahresendstand. Fällt ein Fonds bis Jahresende unter seinen Jahresanfangskurs, entfällt sie. Dividenden und Zinsen sind aus den letzten zwölf Monaten hochgerechnet. Das ist eine Schätzung und keine Steuerberatung.':
-    "The advance lump sum for {prev} is booked in January {year}. It is calculated with the price on 1 January, the base rate of {rate} and today's price as the year-end value. If a fund falls below its price at the start of the year by year end, it does not apply. Dividends and interest are projected from the last twelve months. This is an estimate and not tax advice.",
+  Fondsart: 'Fund type', Aktienfonds: 'Equity fund', Mischfonds: 'Mixed fund', Immobilienfonds: 'Property fund', 'Immobilienfonds Ausland': 'Foreign property fund', 'Anderer Fonds': 'Other fund',
+  'Fondsart und steuerfreier Anteil': 'Fund type and tax-free share', 'geraten, bitte prüfen': 'guessed, please check',
+  'Steuer darauf im Januar': 'Tax on it in January', 'wird vom Verrechnungskonto abgebucht': 'taken from the cash account', 'durch Freibetrag und Verlusttopf gedeckt': 'covered by allowance and loss pot',
+  '{amount} deckt der Verlusttopf': '{amount} covered by the loss pot',
+  'Für {prev} fällt voraussichtlich keine Vorabpauschale an.': 'No advance lump sum is expected for {prev}.',
+  'So wird gerechnet': 'How it is calculated',
+  'Kurs am 1. Januar {prev} mal Basiszins {rate} mal 70 %. Das ist der Basisertrag je Anteil.': 'Price on 1 January {prev} times the base rate of {rate} times 70 %. That is the base return per share.',
+  'Höchstens aber der tatsächliche Kursgewinn im Jahr. Ausschüttungen werden abgezogen. Liegt der Fonds am Jahresende im Minus, entfällt die Vorabpauschale.': 'But no more than the actual price gain of the year. Distributions are deducted. If the fund ends the year in the red, there is no advance lump sum.',
+  'Für Anteile, die du erst {prev} gekauft hast, zählt nur ein Zwölftel je Monat ab dem Kaufmonat.': 'For shares you only bought in {prev}, one twelfth counts for each month from the month of purchase.',
+  'Je nach Fondsart bleibt ein Teil steuerfrei, bei Aktienfonds 30 %. Das ist die Prozentzahl hinter der Fondsart.': 'Depending on the fund type a part stays tax free, 30 % for equity funds. That is the percentage behind the fund type.',
+  'Vom Rest geht zuerst der allgemeine Verlusttopf ab ({pot}), dann der Freistellungsauftrag ({allowance}). Was übrig bleibt, wird mit {tax} besteuert.': 'From the rest the general loss pot comes off first ({pot}), then the exemption order ({allowance}). What remains is taxed at {tax}.',
+  'Das ist eine Schätzung. Was sie nicht weiß:': 'This is an estimate. What it does not know:',
+  'Den Kurs am 31. Dezember. Bis dahin wird mit dem heutigen Kurs gerechnet, die Zahl ändert sich also noch.': 'The price on 31 December. Until then today\'s price is used, so the figure will still change.',
+  'Die Fondsart. Sie ist aus dem Namen geraten, die Bank nutzt die amtliche Einstufung. Stell sie in der Tabelle richtig ein.': 'The fund type. It is guessed from the name, your bank uses the official classification. Set it right in the table.',
+  'Den aktuellen Verlusttopf. Verwendet wird der Stand vom letzten Beleg ({date}).': 'The current loss pot. The figure from the last receipt is used ({date}).',
+  'Deinen Verlusttopf. Auf den Belegen stand bisher keiner, gerechnet wird ohne.': 'Your loss pot. No receipt has stated one so far, so none is applied.',
+  'Welche Bank was verrechnet. Verlusttopf und Freistellungsauftrag gelten je Bank, hier ist alles in einem Betrag zusammengefasst.': 'Which bank offsets what. Loss pot and exemption order apply per bank, here everything is combined into one amount.',
+  'Den amtlichen Rücknahmepreis. Gerechnet wird mit Börsenkursen, das weicht meist nur um Cent ab.': 'The official redemption price. Exchange prices are used, which usually differ by cents only.',
+  'Kirchensteuer und Verkäufe einzelner Anteile im laufenden Jahr sind nicht berücksichtigt.': 'Church tax and sales of single shares during the year are not taken into account.',
+  'Gebucht wird die Vorabpauschale für {prev} Anfang Januar {year}. Maßgeblich ist die Abrechnung deiner Bank. Dividenden und Zinsen sind aus den letzten zwölf Monaten hochgerechnet. Keine Steuerberatung.': 'The advance lump sum for {prev} is booked in early January {year}. Your bank\'s statement is what counts. Dividends and interest are projected from the last twelve months. Not tax advice.',
 
   // Activities
   'Aktivität bearbeiten': 'Edit activity', 'Aktivität hinzufügen': 'Add activity', 'Aktivität löschen': 'Delete activity',

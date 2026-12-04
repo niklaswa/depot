@@ -67,7 +67,7 @@ export interface PortfolioDoc { name: string; icon?: string }
 export interface TagDoc { name: string; color: number }
 export interface ViewDoc { name: string; filter: Filter }
 export interface WatchlistDoc { name: string; isins: string[] }
-export interface MetaDoc { tags?: string[]; note?: string }
+export interface MetaDoc { tags?: string[]; note?: string; /** Fund class for the partial tax exemption, see `FundKind` in tax.ts. Unset = guessed. */ fundKind?: 'equity' | 'mixed' | 'property' | 'propertyAbroad' | 'other' }
 export interface SettingsDoc { benchmarks?: string[]; /** Exemption order per year, overriding what the receipts state. */ fsa?: Record<string, number>; /** Planning inputs. */ planAllowance?: number; savingsRate?: number; expectedReturn?: number; /** Client ID of the user's own Parqet integration. */ parqetClientId?: string; /** Date of birth, optional; wealth milestones are counted from it. */ birthday?: string }
 export interface SearchHit { isin: string; name: string; type: string; wkn?: string; symbol?: string }
 

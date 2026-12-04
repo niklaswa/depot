@@ -7,8 +7,22 @@ const fromBroker = (source: string) => source === 'tr-pdf' || source === 'tr-syn
 /** Base rate (Basiszins) per year, the basis of the prepayment tax on accumulating funds booked the January after. */
 export const BASE_RATE: Record<number, number> = { 2018: 0.0087, 2019: 0.0052, 2020: 0.0007, 2021: 0, 2022: 0, 2023: 0.0255, 2024: 0.0229, 2025: 0.0253, 2026: 0.032 };
 const defaultAllowance = (year: number) => (year >= 2023 ? 1000 : 801);
-/** Share of fund income that stays tax free (equity funds). */
-const PARTIAL = 0.3;
+/** Fund classes of the German investment tax act and the share of their income that stays tax free for private investors. */
+export type FundKind = 'equity' | 'mixed' | 'property' | 'propertyAbroad' | 'other';
+export const FUND_KINDS: FundKind[] = ['equity', 'mixed', 'property', 'propertyAbroad', 'other'];
+export const PARTIAL: Record<FundKind, number> = { equity: 0.3, mixed: 0.15, property: 0.6, propertyAbroad: 0.8, other: 0 };
+/** What the user set per fund, by ISIN. */
+export type FundKinds = Map<string, FundKind | undefined>;
+
+/** Guesses the fund class from name and investment focus. Brokers use the fund's official classification, which is not in the master data. */
+export function guessFundKind(h: Pick<Holding, 'name' | 'type' | 'inst'>): FundKind {
+  const text = `${h.name} ${h.inst?.sector ?? ''}`;
+  if (h.type === 'fund' && /immobil|grundbesitz|hausinvest|real estate/i.test(text)) return 'property';
+  if (/renten|anleihe|bond|treasur|gov(ernmen)?t|corporate|geldmarkt|money market|overnight|€str|aggregate|pfandbrief|rohstoff|commodit|\bgold\b/i.test(text)) return 'other';
+  if (/misch|multi.?asset|lifestrategy|balanced|arero|portfolio/i.test(text)) return 'mixed';
+  return 'equity';
+}
+export const fundKindOf = (h: Pick<Holding, 'isin' | 'name' | 'type' | 'inst'>, kinds?: FundKinds): FundKind => kinds?.get(h.isin) ?? guessFundKind(h);
 export const TAX_RATE = 0.26375;
 
 export const metaOf = (a: Activity): TaxMeta | undefined => {
@@ -41,13 +55,17 @@ export interface TaxYear {
   byHolding: { name: string; value: number }[];
 }
 
-const isFund = (m: Model, isin: string | null) => { const t = isin ? m.byIsin.get(isin)?.type : undefined; return t === 'etf' || t === 'fund'; };
+/** Taxable share of income from a holding: all of it for shares, less the partial exemption for funds. */
+const taxableShare = (m: Model, isin: string | null, kinds?: FundKinds) => {
+  const h = isin ? m.byIsin.get(isin) : undefined;
+  return h && (h.type === 'etf' || h.type === 'fund') ? 1 - PARTIAL[fundKindOf(h, kinds)] : 1;
+};
 
 /**
  * Follows the exemption order through each year. Receipts that print the remaining exemption are taken
  * as they are, everything else is estimated and re-aligned at the next such receipt.
  */
-export function taxYears(m: Model, filedOverride: Record<string, number> = {}): TaxYear[] {
+export function taxYears(m: Model, filedOverride: Record<string, number> = {}, fundKinds?: FundKinds): TaxYear[] {
   const years = new Map<number, NormActivity[]>();
   for (const a of m.acts) {
     if (!fromBroker(a.source) || !['dividend', 'interest', 'sell', 'tax'].includes(a.type)) continue;
@@ -66,10 +84,10 @@ export function taxYears(m: Model, filedOverride: Record<string, number> = {}): 
     for (const a of ordered) {
       const meta = metaOf(a);
       if (a.tax > 0) taxPaid += a.tax; else taxRefunded -= a.tax;
-      const fund = isFund(m, a.isin);
-      const estimate = a.type === 'dividend' ? a.amount * (fund ? 1 - PARTIAL : 1)
+      const share = taxableShare(m, a.isin, fundKinds);
+      const estimate = a.type === 'dividend' ? a.amount * share
         : a.type === 'interest' ? a.amount
-        : a.type === 'sell' ? Math.max(0, a.realized ?? 0) * (fund ? 1 - PARTIAL : 1) : 0;
+        : a.type === 'sell' ? Math.max(0, a.realized ?? 0) * share : 0;
       const kind: TaxKind = a.note === 'Vorabpauschale' ? 'Vorabpauschale' : a.type === 'dividend' ? 'Dividenden' : a.type === 'interest' ? 'Zinsen' : a.type === 'sell' ? 'Verkäufe' : 'Korrekturen';
       const name = (a.isin && m.byIsin.get(a.isin)?.name) || a.name;
       let used: number, taxable = meta?.base ?? estimate;
@@ -118,14 +136,14 @@ export function lossPots(m: Model): { date: string; stock: number; other: number
   return undefined;
 }
 
-export interface PrepaymentEstimate { isin: string; name: string; shares: number; perShare: number; amount: number; taxable: number; capped: boolean }
+export interface PrepaymentEstimate { isin: string; name: string; shares: number; perShare: number; amount: number; taxable: number; capped: boolean; kind: FundKind; /** True when the fund class is a guess. */ guessed: boolean }
 
 /**
  * Prepayment tax (Vorabpauschale) of the funds held now for `year`, booked in January of the year after.
  * Base return = price on 1 January x base rate x 0.7, limited to the year's actual gain, less distributions,
  * and one twelfth less for every full month before a purchase within the year.
  */
-export function prepayments(m: Model, year: number, rate = BASE_RATE[year] ?? 0): PrepaymentEstimate[] {
+export function prepayments(m: Model, year: number, rate = BASE_RATE[year] ?? 0, kinds?: FundKinds): PrepaymentEstimate[] {
   const n = m.days.length;
   const start = m.index.get(`${year}-01-01`) ?? 0;
   const end = Math.min(m.index.get(`${year}-12-31`) ?? n - 1, n - 1);
@@ -151,7 +169,8 @@ export function prepayments(m: Model, year: number, rate = BASE_RATE[year] ?? 0)
     const perShare = Math.max(0, Math.min(basis, gain + distPerShare) - distPerShare);
     const amount = perShare * effective;
     if (amount < 0.005) continue;
-    out.push({ isin: h.isin, name: h.name, shares, perShare, amount, taxable: amount * (1 - PARTIAL), capped: gain + distPerShare < basis });
+    const kind = fundKindOf(h, kinds);
+    out.push({ isin: h.isin, name: h.name, shares, perShare, amount, taxable: amount * (1 - PARTIAL[kind]), capped: gain + distPerShare < basis, kind, guessed: !kinds?.get(h.isin) });
   }
   return out.sort((a, b) => b.taxable - a.taxable);
 }
@@ -165,12 +184,17 @@ export interface TaxPlan {
   exhaustedMonth: number | null;
   /** Positive: allowance left unused, negative: taxable above the allowance. */
   balance: number;
+  /** General loss pot the plan starts with and how much of it the year's income uses up. Losses are offset before the allowance. */
+  pot: number; potUsed: number;
+  /** Tax on what is left after loss pot and allowance: for the whole year and for the prepayment in January alone. */
+  tax: number; prepaymentTax: number;
 }
 
 /** Plans the exemption order for next year from today's holdings and the last twelve months of income. */
-export function taxPlan(m: Model, year: number, allowance: number, rate = BASE_RATE[year - 1] ?? 0): TaxPlan {
+export function taxPlan(m: Model, year: number, allowance: number, opts: { kinds?: FundKinds; pot?: number; rate?: number } = {}): TaxPlan {
+  const rate = opts.rate ?? BASE_RATE[year - 1] ?? 0, pot = Math.max(0, opts.pot ?? 0);
   const n = m.days.length, from = Math.max(0, n - 366);
-  const vp = prepayments(m, year - 1, rate);
+  const vp = prepayments(m, year - 1, rate, opts.kinds);
   const months = Array.from({ length: 12 }, () => ({ prepayment: 0, dividends: 0, interest: 0, cumulative: 0, remaining: 0 }));
   months[0].prepayment = vp.reduce((t, v) => t + v.taxable, 0);
   for (const a of m.acts) {
@@ -180,18 +204,25 @@ export function taxPlan(m: Model, year: number, allowance: number, rate = BASE_R
     if (a.type === 'dividend' && a.isin && a.nShares > 0 && a.amount > 0 && !a.note) {
       const h = m.byIsin.get(a.isin);
       if (!h || h.shares <= 0) continue;
-      months[k].dividends += (a.amount / a.nShares) * h.shares * (h.type === 'etf' || h.type === 'fund' ? 1 - PARTIAL : 1);
+      months[k].dividends += (a.amount / a.nShares) * h.shares * taxableShare(m, a.isin, opts.kinds);
     }
   }
-  let cum = 0, exhaustedMonth: number | null = null;
+  // `cum` is what counts against the allowance: income less what the loss pot absorbs first.
+  let cum = 0, gross = 0, left = pot, exhaustedMonth: number | null = null;
   months.forEach((mo, i) => {
-    cum += mo.prepayment + mo.dividends + mo.interest;
+    const income = mo.prepayment + mo.dividends + mo.interest, offset = Math.min(left, income);
+    left -= offset; gross += income;
+    cum += income - offset;
     mo.cumulative = cum;
     mo.remaining = Math.max(0, allowance - cum);
     if (exhaustedMonth === null && cum >= allowance - 0.005 && allowance > 0) exhaustedMonth = i;
   });
   const sum = (k: 'prepayment' | 'dividends' | 'interest') => months.reduce((t, x) => t + x[k], 0);
-  return { year, allowance, rate, prepayments: vp, months, total: cum, prepaymentTotal: sum('prepayment'), dividendTotal: sum('dividends'), interestTotal: sum('interest'), exhaustedMonth, balance: allowance - cum };
+  const prepaymentTotal = sum('prepayment');
+  return {
+    year, allowance, rate, prepayments: vp, months, total: gross, prepaymentTotal, dividendTotal: sum('dividends'), interestTotal: sum('interest'), exhaustedMonth, balance: allowance - cum,
+    pot, potUsed: pot - left, tax: Math.max(0, cum - allowance) * TAX_RATE, prepaymentTax: Math.max(0, prepaymentTotal - pot - allowance) * TAX_RATE,
+  };
 }
 
 export type { Holding };

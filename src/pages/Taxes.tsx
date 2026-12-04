@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { lossPots, taxPlan, taxYears, BASE_RATE, TAX_RATE, type TaxKind } from '../../shared/tax';
+import { lossPots, taxPlan, taxYears, BASE_RATE, FUND_KINDS, PARTIAL, TAX_RATE, type FundKind, type FundKinds, type TaxKind } from '../../shared/tax';
 import { useStore } from '../store';
 import { day, eur, MONTHS, pct, SERIES, signed, tone } from '../format';
 import { barOption, Card, DataTable, EChart, Legend, LineChart, Stat, Tabs } from '../ui';
@@ -9,12 +9,14 @@ import { T } from '../theme';
 import { locale, t } from '../i18n';
 
 const KIND_COLOR: Record<TaxKind, number> = { Vorabpauschale: 0, Dividenden: 1, Zinsen: 2, Verkäufe: 3, Korrekturen: 4, Abgleich: 6 };
+const KIND_LABEL: Record<FundKind, string> = { equity: 'Aktienfonds', mixed: 'Mischfonds', property: 'Immobilienfonds', propertyAbroad: 'Immobilienfonds Ausland', other: 'Anderer Fonds' };
 const num = (v: string | null) => { const x = parseFloat((v ?? '').replace(/\./g, '').replace(',', '.')); return Number.isFinite(x) && x >= 0 ? x : null; };
 
 export default function Taxes() {
   const s = useStore();
   const m = s.model;
-  const years = useMemo(() => taxYears(m, s.settings.fsa), [m, s.settings.fsa]);
+  const kinds: FundKinds = useMemo(() => new Map([...s.meta].map(([isin, d]) => [isin, d.fundKind])), [s.meta]);
+  const years = useMemo(() => taxYears(m, s.settings.fsa, kinds), [m, s.settings.fsa, kinds]);
   const thisYear = +s.today.slice(0, 4);
   const [picked, setPicked] = useState<number | null>(null);
   const ty = years.find(y => y.year === (picked ?? thisYear)) ?? years[years.length - 1];
@@ -22,7 +24,7 @@ export default function Taxes() {
 
   const planYear = thisYear + 1;
   const allowance = s.settings.planAllowance ?? (years.find(y => y.year === thisYear)?.filed || 1000);
-  const plan = useMemo(() => taxPlan(m, planYear, allowance), [m, planYear, allowance]);
+  const plan = useMemo(() => taxPlan(m, planYear, allowance, { kinds, pot: pots?.other }), [m, planYear, allowance, kinds, pots]);
 
   const chart = useMemo(() => {
     if (!ty) return null;
@@ -48,7 +50,10 @@ export default function Taxes() {
     { name: t('Dividenden'), color: SERIES[1], data: plan.months.map(x => Math.round(x.dividends * 100) / 100) },
     { name: t('Zinsen'), color: SERIES[2], data: plan.months.map(x => Math.round(x.interest * 100) / 100) },
   ], { stack: true });
-  const afterPrepayment = allowance - plan.prepaymentTotal - plan.interestTotal;
+  const afterPrepayment = allowance + plan.pot - plan.prepaymentTotal - plan.interestTotal;
+  const setKind = (isin: string, kind: FundKind) => s.saveDoc('meta', isin, { ...s.meta.get(isin), fundKind: kind });
+  const guessed = plan.prepayments.some(v => v.guessed);
+  const kindPick = (v: (typeof plan.prepayments)[number]) => <><select className="kind-pick" value={v.kind} aria-label={t('Fondsart')} onChange={e => setKind(v.isin, e.target.value as FundKind)}>{FUND_KINDS.map(k => <option key={k} value={k}>{t(KIND_LABEL[k])} · {Math.round(PARTIAL[k] * 100)} %</option>)}</select>{v.guessed && <small className="muted">{t('geraten, bitte prüfen')}</small>}</>;
   const estimated = ty.events.some(e => !e.exact);
 
   return (
@@ -109,9 +114,10 @@ export default function Taxes() {
           <div className="hero-stats">
             <Stat big label={t('Erwartete steuerpflichtige Erträge')} value={eur(plan.total)} sub={t('bei {amount} Freistellungsauftrag', { amount: eur(allowance) })} />
             <Stat label={t('Vorabpauschale im Januar')} value={eur(plan.prepaymentTotal)} sub={t('Basiszins {rate} für {year}', { rate: pct(plan.rate), year: planYear - 1 })} />
+            <Stat label={t('Steuer darauf im Januar')} value={eur(plan.prepaymentTax)} sub={plan.prepaymentTax > 0.005 ? t('wird vom Verrechnungskonto abgebucht') : t('durch Freibetrag und Verlusttopf gedeckt')} />
             <Stat label={t('Dividenden')} value={eur(plan.dividendTotal)} sub={t('nach Teilfreistellung')} />
             <Stat label={t('Zinsen')} value={eur(plan.interestTotal)} />
-            <Stat label={plan.balance >= 0 ? t('Bleibt ungenutzt') : t('Liegt über dem Freibetrag')} value={<span className={plan.balance >= 0 ? '' : 'neg'}>{eur(Math.abs(plan.balance))}</span>} sub={plan.balance < 0 ? t('rund {amount} Steuer', { amount: eur(-plan.balance * TAX_RATE) }) : undefined} />
+            <Stat label={plan.balance >= 0 ? t('Bleibt ungenutzt') : t('Liegt über dem Freibetrag')} value={<span className={plan.balance >= 0 ? '' : 'neg'}>{eur(Math.abs(plan.balance))}</span>} sub={plan.balance < 0 ? t('rund {amount} Steuer', { amount: eur(plan.tax) }) : plan.potUsed > 0.005 ? t('{amount} deckt der Verlusttopf', { amount: eur(plan.potUsed) }) : undefined} />
           </div>
           <div style={{ marginTop: 16 }}><EChart option={planBars} height={260} /></div>
           <Legend items={[{ name: t('Vorabpauschale'), color: SERIES[0] }, { name: t('Dividenden'), color: SERIES[1] }, { name: t('Zinsen'), color: SERIES[2] }]} />
@@ -125,12 +131,36 @@ export default function Taxes() {
             {plan.balance > 0 && <p><b>{t('Rest nutzen ohne Dividenden:')}</b> {t('Du könntest Kursgewinne von rund {stocks} bei Aktien oder {funds} bei Aktienfonds steuerfrei realisieren und direkt wieder kaufen.', { stocks: eur(plan.balance), funds: eur(plan.balance / 0.7) })}</p>}
           </div>
           <div className="table-wrap" style={{ marginTop: 12 }}>
-            <table>
-              <thead><tr><th className="left">{t('Fonds')}</th><th className="hide-sm">{t('Anteile')}</th><th className="hide-sm">{t('je Anteil')}</th><th>{t('Vorabpauschale')}</th><th>{t('Steuerpflichtig')}</th></tr></thead>
-              <tbody>{plan.prepayments.map(v => <tr key={v.isin}><td className="left name">{v.name}{v.capped && <small>{t('auf den Jahresgewinn begrenzt')}</small>}</td><td className="num hide-sm">{v.shares.toLocaleString(locale, { maximumFractionDigits: 2 })}</td><td className="num hide-sm">{eur(v.perShare)}</td><td className="num">{eur(v.amount)}</td><td className="num">{eur(v.taxable)}</td></tr>)}</tbody>
+            <table className="prepay-table">
+              <thead><tr><th className="left">{t('Fonds')}</th><th className="left hide-sm">{t('Fondsart und steuerfreier Anteil')}</th><th className="hide-sm">{t('Anteile')}</th><th className="hide-sm">{t('je Anteil')}</th><th className="hide-sm">{t('Vorabpauschale')}</th><th>{t('Steuerpflichtig')}</th></tr></thead>
+              <tbody>{plan.prepayments.map(v => <tr key={v.isin}><td className="left name">{v.name}{v.capped && <small>{t('auf den Jahresgewinn begrenzt')}</small>}<div className="only-sm kind-sm">{kindPick(v)}</div></td><td className="left hide-sm">{kindPick(v)}</td><td className="num hide-sm">{v.shares.toLocaleString(locale, { maximumFractionDigits: 2 })}</td><td className="num hide-sm">{eur(v.perShare)}</td><td className="num hide-sm">{eur(v.amount)}</td><td className="num">{eur(v.taxable)}</td></tr>)}</tbody>
             </table>
           </div>
-          <p className="notice" style={{ marginTop: 12 }}>{t('Die Vorabpauschale für {prev} wird im Januar {year} gebucht. Gerechnet ist mit dem Kurs vom 1. Januar, dem Basiszins von {rate} und dem heutigen Kurs als Jahresendstand. Fällt ein Fonds bis Jahresende unter seinen Jahresanfangskurs, entfällt sie. Dividenden und Zinsen sind aus den letzten zwölf Monaten hochgerechnet. Das ist eine Schätzung und keine Steuerberatung.', { prev: planYear - 1, year: planYear, rate: pct(BASE_RATE[planYear - 1] ?? 0) })}</p>
+          {plan.prepayments.length === 0 && <p className="empty">{t('Für {prev} fällt voraussichtlich keine Vorabpauschale an.', { prev: planYear - 1 })}</p>}
+          <div className="explain">
+            <div>
+              <h4>{t('So wird gerechnet')}</h4>
+              <ol>
+                <li>{t('Kurs am 1. Januar {prev} mal Basiszins {rate} mal 70 %. Das ist der Basisertrag je Anteil.', { prev: planYear - 1, rate: pct(plan.rate) })}</li>
+                <li>{t('Höchstens aber der tatsächliche Kursgewinn im Jahr. Ausschüttungen werden abgezogen. Liegt der Fonds am Jahresende im Minus, entfällt die Vorabpauschale.')}</li>
+                <li>{t('Für Anteile, die du erst {prev} gekauft hast, zählt nur ein Zwölftel je Monat ab dem Kaufmonat.', { prev: planYear - 1 })}</li>
+                <li>{t('Je nach Fondsart bleibt ein Teil steuerfrei, bei Aktienfonds 30 %. Das ist die Prozentzahl hinter der Fondsart.')}</li>
+                <li>{t('Vom Rest geht zuerst der allgemeine Verlusttopf ab ({pot}), dann der Freistellungsauftrag ({allowance}). Was übrig bleibt, wird mit {tax} besteuert.', { pot: eur(plan.pot), allowance: eur(allowance), tax: (TAX_RATE * 100).toLocaleString(locale, { maximumFractionDigits: 3 }) + ' %' })}</li>
+              </ol>
+            </div>
+            <div>
+              <h4>{t('Das ist eine Schätzung. Was sie nicht weiß:')}</h4>
+              <ul>
+                <li>{t('Den Kurs am 31. Dezember. Bis dahin wird mit dem heutigen Kurs gerechnet, die Zahl ändert sich also noch.')}</li>
+                {guessed && <li>{t('Die Fondsart. Sie ist aus dem Namen geraten, die Bank nutzt die amtliche Einstufung. Stell sie in der Tabelle richtig ein.')}</li>}
+                <li>{pots ? t('Den aktuellen Verlusttopf. Verwendet wird der Stand vom letzten Beleg ({date}).', { date: day(pots.date) }) : t('Deinen Verlusttopf. Auf den Belegen stand bisher keiner, gerechnet wird ohne.')}</li>
+                <li>{t('Welche Bank was verrechnet. Verlusttopf und Freistellungsauftrag gelten je Bank, hier ist alles in einem Betrag zusammengefasst.')}</li>
+                <li>{t('Den amtlichen Rücknahmepreis. Gerechnet wird mit Börsenkursen, das weicht meist nur um Cent ab.')}</li>
+                <li>{t('Kirchensteuer und Verkäufe einzelner Anteile im laufenden Jahr sind nicht berücksichtigt.')}</li>
+              </ul>
+            </div>
+          </div>
+          <p className="notice" style={{ marginTop: 12 }}>{t('Gebucht wird die Vorabpauschale für {prev} Anfang Januar {year}. Maßgeblich ist die Abrechnung deiner Bank. Dividenden und Zinsen sind aus den letzten zwölf Monaten hochgerechnet. Keine Steuerberatung.', { prev: planYear - 1, year: planYear })}</p>
         </Card>
       </div>
     </>
