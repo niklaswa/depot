@@ -701,3 +701,47 @@ td.name .logo-name > span { overflow: hidden; text-overflow: ellipsis; }
 .pair-code { margin: 0; font-size: 26px; font-weight: 650; letter-spacing: 0.12em; }
 .device-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .device-row > span { min-width: 0; }
+
+/* X-Ray table: the columns keep their width when a row opens. */
+@media (min-width: 821px) {
+  table.xray-table { table-layout: fixed; }
+  table.xray-table col.amount { width: 132px; }
+  table.xray-table col.share { width: 176px; }
+  table.xray-table .name-cell { max-width: none; min-width: 0; }
+  table.xray-table td.via { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+/* Dot animations: time-lapse and X-Ray burst. */
+.dots-caption { display: grid; gap: 2px; min-width: 0; height: 40px; align-content: center; }
+.dots-caption b { font-size: 13.5px; font-weight: 600; display: flex; align-items: center; gap: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dots-caption b i { flex: none; width: 7px; height: 7px; border-radius: 50%; }
+.dots-caption small { font-size: 12px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.round-btn { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); color: var(--text); border: 1px solid var(--line); }
+.round-btn:hover { border-color: var(--line-strong); }
+.round-btn.small { width: 36px; height: 36px; color: var(--soft); }
+
+.lapse-head { display: grid; gap: 4px; }
+.lapse-date { font-size: 13px; color: var(--soft); }
+.lapse-value { font-size: 34px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; }
+.lapse-sub { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lapse-stage { position: relative; height: clamp(340px, 54vh, 500px); margin: 8px -18px 4px; overflow: hidden; cursor: pointer; }
+.lapse-stage canvas, .burst-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.lapse-logo { position: absolute; left: 0; top: 0; width: 36px; height: 36px; opacity: 0; pointer-events: none; transform-origin: center; will-change: transform; transition: opacity 0.2s; }
+.lapse-logo .avatar, .burst-logo .avatar { width: 100%; height: 100%; border-radius: 50%; }
+.lapse-controls { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+.lapse-scrub { position: relative; flex: 1; height: 44px; cursor: ew-resize; touch-action: none; }
+.lapse-scrub svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.lapse-scrub path.rest { fill: var(--line-strong); }
+.lapse-scrub path.done { fill: var(--accent); opacity: 0.6; }
+.lapse-scrub i { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--text); }
+.lapse-years { display: flex; justify-content: space-between; margin: 6px 0 0 56px; font-size: 12px; color: var(--muted); }
+
+.card.burst { padding: 0; overflow: hidden; }
+.burst-stage { position: relative; }
+.burst-bubble, .burst-tile { position: absolute; display: grid; place-items: center; padding: 0; }
+.burst-bubble { border-radius: 50%; }
+.burst-logo { display: block; transition: opacity 0.5s ease-out, transform 0.5s ease-out; }
+.burst-tile { border: 2px solid; border-radius: 28%; overflow: hidden; background: var(--surface-2); color: var(--soft); transition: opacity 0.25s ease-out, transform 0.25s ease-out; }
+.burst-tile .avatar { width: 100%; height: 100%; border-radius: 0; }
+.burst-foot { display: flex; align-items: center; gap: 12px; padding: 0 18px 14px; }
+.burst-foot .dots-caption { flex: 1; }

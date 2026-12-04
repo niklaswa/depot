@@ -8,6 +8,8 @@ import { Avatar, barOption, Card, DataTable, Delta, donutOption, EChart, Legend,
 import { Top } from '../main';
 import ClassCompare from './ClassCompare';
 import { WorldMap } from '../worldmap';
+import Timelapse from './Timelapse';
+import { XrayBurst } from '../xrayburst';
 import { lang, locale, t, td } from '../i18n.ts';
 
 type Dim = 'type' | 'holding' | 'region' | 'sector' | 'tag';
@@ -21,8 +23,8 @@ const heat = (v: number) => {
   return `rgb(${c.join(',')})`;
 };
 
-type Tab = 'Allokation' | 'Vergleich' | 'X-Ray' | 'Rendite' | 'Prognose' | 'Gebühren & Steuern';
-const TAB_SLUG: Record<Tab, string> = { Allokation: 'allokation', Vergleich: 'vergleich', 'X-Ray': 'x-ray', Rendite: 'rendite', Prognose: 'prognose', 'Gebühren & Steuern': 'kosten' };
+type Tab = 'Allokation' | 'Vergleich' | 'X-Ray' | 'Zeitraffer' | 'Rendite' | 'Prognose' | 'Gebühren & Steuern';
+const TAB_SLUG: Record<Tab, string> = { Allokation: 'allokation', Vergleich: 'vergleich', 'X-Ray': 'x-ray', Zeitraffer: 'zeitraffer', Rendite: 'rendite', Prognose: 'prognose', 'Gebühren & Steuern': 'kosten' };
 const tabFromHash = (): Tab => { const slug = location.hash.split('/')[2]; return (Object.keys(TAB_SLUG) as Tab[]).find(k => TAB_SLUG[k] === slug) ?? 'Allokation'; };
 
 export default function Analysis() {
@@ -170,6 +172,7 @@ export default function Analysis() {
       )}
       {tab === 'Vergleich' && <ClassCompare />}
       {tab === 'X-Ray' && <XrayView />}
+      {tab === 'Zeitraffer' && <Timelapse />}
       {tab === 'Prognose' && <ForecastView />}
       {tab === 'Rendite' && (
         <div className="stack">
@@ -240,6 +243,7 @@ function XrayView() {
   const [openKey, setOpenKey] = useState<string>();
   useEffect(() => { api<FundHoldings>('/holdings').then(setFull).catch(() => {}); }, []);
   const x = useMemo(() => xray(s.model.holdings.filter(h => h.shares > 0), full), [s.model, full]);
+  const funds = useMemo(() => s.model.holdings.filter(h => h.shares > 0 && (h.type === 'etf' || h.type === 'fund') && h.value > 0).sort((a, b) => b.value - a.value).map(h => ({ name: h.name, isin: h.isin, value: h.value })), [s.model]);
   const needle = q.trim().toLowerCase();
   const nameOf = (p: { name: string; rest?: boolean }) => (p.rest ? td(p.name) : p.name);
   const [sort, setSort] = useState<{ key: 'name' | 'direct' | 'via' | 'total'; dir: 1 | -1 }>({ key: 'total', dir: -1 });
@@ -259,6 +263,7 @@ function XrayView() {
   const oldest = Object.values(full).reduce((m, f) => Math.min(m, f.at), Infinity);
   return (
     <div className="stack">
+      {funds.length > 0 && <XrayBurst xray={x} funds={funds} />}
       <Card>
         <div className="hero-stats">
           <Stat label={t('Einzeltitel im Portfolio')} value={named.length.toLocaleString(locale)} sub={t('{n} davon hältst du auch direkt', { n: overlap })} />
@@ -270,7 +275,9 @@ function XrayView() {
       </Card>
       <Card title={t('Einzeltitel ({n})', { n: rows.length })} action={<input placeholder={t('Titel oder ISIN suchen')} value={q} onChange={e => { setQ(e.target.value); setShown(40); }} style={{ width: 220 }} />}>
         <div className="table-wrap">
-          <table>
+          <table className="xray-table">
+            {/* Fixed widths, so opening a row does not move the columns. */}
+            <colgroup><col /><col className="amount" /><col className="amount" /><col className="amount" /><col className="share" /></colgroup>
             <thead><tr>{head('name', t('Titel'), true)}{head('direct', t('Direkt'))}{head('via', t('Über Fonds'))}{head('total', t('Gesamt'))}{head('total', t('Anteil'))}</tr></thead>
             <tbody>
               {rows.slice(0, shown).map(p => {
@@ -283,7 +290,7 @@ function XrayView() {
                     <td className="num"><b>{eur(p.total)}</b></td>
                     <td className="num"><div className="bar-cell">{pct(x.total ? p.total / x.total : 0)}<span style={{ width: Math.max(2, (p.total / (x.positions[0]?.total || 1)) * 64) }} /></div></td>
                   </tr>,
-                  openKey === p.key && [...p.via].sort((a, b) => b.value - a.value).map(v => <tr key={p.key + v.fund}><td className="left muted" style={{ paddingLeft: 18 }}>{t('über {fund}', { fund: v.fund })}</td><td /><td className="num muted">{eur(v.value)}</td><td /><td className="num muted">{t('{p} des Titels', { p: pct(p.total ? v.value / p.total : 0) })}</td></tr>),
+                  openKey === p.key && [...p.via].sort((a, b) => b.value - a.value).map(v => <tr key={p.key + v.fund}><td className="left muted via" style={{ paddingLeft: 18 }}>{t('über {fund}', { fund: v.fund })}</td><td /><td className="num muted">{eur(v.value)}</td><td /><td className="num muted">{t('{p} des Titels', { p: pct(p.total ? v.value / p.total : 0) })}</td></tr>),
                 ];
               })}
             </tbody>

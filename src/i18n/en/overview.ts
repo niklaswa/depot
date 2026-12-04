@@ -78,5 +78,9 @@ const en: Record<string, string> = {
   'Neue Watchlist': 'New watchlist', 'Name der Watchlist': 'Name of the watchlist', 'Lege eine Watchlist an, um Wertpapiere zu beobachten, die du (noch) nicht hältst.': 'Create a watchlist to follow securities you do not hold (yet).',
   'Wertpapier hinzufügen': 'Add security', 'Watchlist löschen': 'Delete watchlist', '„{name}“ wird entfernt.': '“{name}” will be removed.', 'Noch keine Wertpapiere auf dieser Liste': 'No securities on this list yet',
   'im Depot': 'in portfolio', Tag: 'Day', '1 Monat': '1 month', '1 Jahr': '1 year',
+  Zeitraffer: 'Time-lapse', 'Klick auf eine Position': 'Click a position', 'Jeder Punkt steht für denselben Betrag': 'Every dot stands for the same amount', '{p} des Depots': '{p} of the portfolio',
+  Abspielen: 'Play', Anhalten: 'Pause', 'Nochmal abspielen': 'Play again', 'Dein Browser kann diese Animation nicht darstellen.': 'Your browser cannot show this animation.',
+  'Klick auf einen Fonds oder Titel': 'Click a fund or holding', 'Die feinen Punkte sind die übrigen {n} Titel': 'The fine dots are the other {n} holdings', 'Weitere Fonds': 'Other funds', 'Direkt gehalten': 'Held directly',
+  'Noch keine Aktivitäten': 'No activities yet', 'direkt gehalten': 'held directly', 'direkt und {funds}': 'directly and {funds}',
 };
 export default en;

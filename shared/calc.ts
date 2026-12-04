@@ -405,3 +405,50 @@ export function xray(holdings: Holding[], full: FundHoldings = {}): Xray {
   const out = (m: Map<string, number>) => [...m].map(([key, value]) => ({ key, value })).sort((x, y) => y.value - x.value);
   return { total, fundValue, namedValue, complete, partial, positions: [...pos.values()].sort((x, y) => y.total - x.total), countries: out(maps.countries), currencies: out(maps.currencies), sectors: out(maps.sectors) };
 }
+
+export interface Timeline {
+  days: string[];
+  value: number[];
+  invested: number[];
+  holdings: { isin: string; name: string; type: string; values: number[] }[];
+  /** Each row is [frame, holding index, amount]. */
+  buys: number[][];
+  sells: number[][];
+  dividends: number[][];
+}
+
+const FRAMES = 260, TIMELINE_HOLDINGS = 40;
+
+/** The history of every position on a thinned day grid, for the time-lapse. */
+export function timeline(m: Model): Timeline {
+  const n = m.days.length;
+  if (!n) return { days: [], value: [], invested: [], holdings: [], buys: [], sells: [], dividends: [] };
+  const step = Math.max(1, Math.ceil(n / FRAMES));
+  const idx: number[] = [];
+  for (let i = n - 1; i >= 0; i -= step) idx.unshift(i);
+  // Frame that covers a day: the first one at or after it.
+  const frameOf = (d: number) => Math.min(idx.length - 1, Math.max(0, Math.ceil((d - idx[0]) / step)));
+  const list = m.holdings.map(h => {
+    const sh = m.shares.get(h.isin), px = m.price.get(h.isin);
+    const values = idx.map(i => (sh && px ? Math.max(0, Math.round(sh[i] * px[i])) : 0));
+    return { isin: h.isin, name: h.name, type: h.type as string, values, peak: Math.max(...values) };
+  }).filter(h => h.peak > 0).sort((a, b) => b.peak - a.peak).slice(0, TIMELINE_HOLDINGS);
+  const at = new Map(list.map((h, i) => [h.isin, i]));
+  const sum = (rows: Map<string, number>) => [...rows].map(([k, v]) => { const [f, h] = k.split(':'); return [+f, +h, Math.round(v)]; }).filter(r => r[2] > 0).sort((a, b) => a[0] - b[0]);
+  const buys = new Map<string, number>(), sells = new Map<string, number>(), dividends = new Map<string, number>();
+  for (const a of m.acts) {
+    const h = a.isin ? at.get(a.isin) : undefined;
+    if (h === undefined) continue;
+    const into = a.type === 'buy' || a.type === 'transfer_in' ? buys : a.type === 'sell' || a.type === 'transfer_out' ? sells : a.type === 'dividend' ? dividends : null;
+    if (!into) continue;
+    const k = frameOf(a.d) + ':' + h;
+    const amount = Math.abs(a.amount) || Math.abs(a.nShares) * (m.price.get(a.isin!)?.[a.d] ?? 0);
+    into.set(k, (into.get(k) ?? 0) + amount);
+  }
+  return {
+    days: idx.map(i => m.days[i]),
+    value: idx.map(i => Math.round(m.value[i])), invested: idx.map(i => Math.round(m.invested[i])),
+    holdings: list.map(({ peak: _, ...h }) => h),
+    buys: sum(buys), sells: sum(sells), dividends: sum(dividends),
+  };
+}
