@@ -21,10 +21,21 @@ const heat = (v: number) => {
   return `rgb(${c.join(',')})`;
 };
 
+type Tab = 'Allokation' | 'Vergleich' | 'X-Ray' | 'Rendite' | 'Prognose' | 'Gebühren & Steuern';
+const TAB_SLUG: Record<Tab, string> = { Allokation: 'allokation', Vergleich: 'vergleich', 'X-Ray': 'x-ray', Rendite: 'rendite', Prognose: 'prognose', 'Gebühren & Steuern': 'kosten' };
+const tabFromHash = (): Tab => { const slug = location.hash.split('/')[2]; return (Object.keys(TAB_SLUG) as Tab[]).find(k => TAB_SLUG[k] === slug) ?? 'Allokation'; };
+
 export default function Analysis() {
   const s = useStore();
   const m = s.model;
-  const [tab, setTab] = useState<'Allokation' | 'Vergleich' | 'X-Ray' | 'Rendite' | 'Prognose' | 'Gebühren & Steuern'>('Allokation');
+  const [tab, setTabState] = useState<Tab>(tabFromHash);
+  // The tab is part of the address. Replacing it keeps the scroll position and the history short.
+  const setTab = (next: Tab) => { setTabState(next); history.replaceState(null, '', '#/analyse' + (next === 'Allokation' ? '' : '/' + TAB_SLUG[next])); };
+  useEffect(() => {
+    const on = () => setTabState(tabFromHash());
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
   const [dim, setDim] = useState<Dim>('type');
   const open = useMemo(() => m.holdings.filter(h => h.shares > 0), [m]);
   const total = open.reduce((t, h) => t + h.value, 0);
@@ -126,7 +137,7 @@ export default function Analysis() {
 
   return (
     <>
-      <Top title={t('Analyse')} range={tab === 'Allokation'} lead={<Tabs value={tab} onChange={setTab} options={(['Allokation', 'Vergleich', 'X-Ray', 'Rendite', 'Prognose', 'Gebühren & Steuern'] as const).map(id => ({ id, label: t(id) }))} />} />
+      <Top title={t('Analyse')} range={tab === 'Allokation'} lead={<Tabs value={tab} onChange={setTab} options={(Object.keys(TAB_SLUG) as Tab[]).map(id => ({ id, label: t(id) }))} />} />
       {tab === 'Allokation' && (
         <div className="grid cols-73">
           <Card title={t('Verteilung')} action={<Tabs value={dim} onChange={setDim} options={DIMS} />}>
