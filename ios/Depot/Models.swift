@@ -82,6 +82,13 @@ struct Activity: Codable, Identifiable, Hashable {
     var realized: Double?
 }
 
+/** A purchase that is still held, at today's price. */
+struct Lot: Codable, Identifiable, Hashable {
+    var id, date, type: String
+    var bought, shares, price, cost, value, gain, pct: Double
+    var estimated: Bool
+}
+
 struct HoldingDetail: Codable {
     var isin, name, type: String
     var wkn, symbol, country, sector, market: String?
@@ -90,6 +97,7 @@ struct HoldingDetail: Codable {
     var start: String
     var prices, shareCount: [Double]
     var activities: [Activity]
+    var lots: [Lot]?
 }
 
 /** A day grid: day `i` is `start` plus `i` days. */

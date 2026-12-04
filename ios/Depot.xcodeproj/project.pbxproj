@@ -23,6 +23,7 @@
 		7E9C2E83FFB0DBC1D3CA7F52 /* LineChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A005D561B22D824A0DDBB6 /* LineChart.swift */; };
 		A0CF6AF867D5A89233BA79B6 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = E391728F61445E0BE7037AD8 /* Models.swift */; };
 		B02CCBB729E88BF629AC4193 /* XrayGlobe.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6284F2A6081E0321D444D85 /* XrayGlobe.swift */; };
+		B1C566431CA17AA02CC209B2 /* Splash.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20F1D323A78A1388439AE94 /* Splash.swift */; };
 		C0C45ECA68CE10FA95E65EBA /* TrSyncView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12F66D8F4C37F82C9B5B13D7 /* TrSyncView.swift */; };
 		C3D724350013B61E59E626E3 /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD15B41A231239BCCDA88F05 /* Store.swift */; };
 		C69CDFB2523696F6CC2856D5 /* Logo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D8A06C4998A2625B502E32C /* Logo.swift */; };
@@ -54,6 +55,7 @@
 		A56CBDCC3079056763C38F82 /* Passkey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Passkey.swift; sourceTree = "<group>"; };
 		C4C9AB15B79ED7B60AAE47A1 /* TimelapseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelapseView.swift; sourceTree = "<group>"; };
 		CD15B41A231239BCCDA88F05 /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
+		D20F1D323A78A1388439AE94 /* Splash.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Splash.swift; sourceTree = "<group>"; };
 		D4CF976BFFA5D6ECD81AD869 /* Format.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Format.swift; sourceTree = "<group>"; };
 		D6284F2A6081E0321D444D85 /* XrayGlobe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XrayGlobe.swift; sourceTree = "<group>"; };
 		E20321E0D4018FFA739C898F /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
@@ -74,6 +76,7 @@
 				9C50B99DAB49EE059C4DDF2C /* MoreView.swift */,
 				16B9643A3F6D6C87E027B398 /* Onboarding.swift */,
 				8F162FAF09E433FB40B579D5 /* OverviewView.swift */,
+				D20F1D323A78A1388439AE94 /* Splash.swift */,
 				C4C9AB15B79ED7B60AAE47A1 /* TimelapseView.swift */,
 				12F66D8F4C37F82C9B5B13D7 /* TrSyncView.swift */,
 				8CB0C7085B19AD0C084F0143 /* XrayBurst.swift */,
@@ -206,6 +209,7 @@
 				6AB1777AF2A51BEBC8F69A9A /* Onboarding.swift in Sources */,
 				2079956A2643BD6C4C33A798 /* OverviewView.swift in Sources */,
 				E1EA8A733E364F12F322247A /* Passkey.swift in Sources */,
+				B1C566431CA17AA02CC209B2 /* Splash.swift in Sources */,
 				C3D724350013B61E59E626E3 /* Store.swift in Sources */,
 				261ACC0132E8F0B838E5F134 /* Theme.swift in Sources */,
 				4DB9775B8AC83AE4043E64FB /* TimelapseView.swift in Sources */,

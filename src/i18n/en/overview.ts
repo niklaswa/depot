@@ -82,5 +82,7 @@ const en: Record<string, string> = {
   Abspielen: 'Play', Anhalten: 'Pause', 'Nochmal abspielen': 'Play again', 'Dein Browser kann diese Animation nicht darstellen.': 'Your browser cannot show this animation.',
   'Klick auf einen Fonds oder Titel': 'Click a fund or holding', 'Die feinen Punkte sind die übrigen {n} Titel': 'The fine dots are the other {n} holdings', 'Weitere Fonds': 'Other funds', 'Direkt gehalten': 'Held directly',
   'Noch keine Aktivitäten': 'No activities yet', 'direkt gehalten': 'held directly', 'direkt und {funds}': 'directly and {funds}',
+  Einstand: 'Cost', 'Deine Käufe ({n})': 'Your purchases ({n})', 'Gekauft am': 'Bought on', Kaufkurs: 'Buy price', 'Wert heute': 'Value today', Entwicklung: 'Performance', 'noch {a} von {b}': '{a} of {b} left', 'Kurs geschätzt': 'price estimated',
+  'Verkäufe bauen zuerst die ältesten Käufe ab. Dividenden sind hier nicht eingerechnet.': 'Sales use up the oldest purchases first. Dividends are not included here.',
 };
 export default en;

@@ -283,6 +283,46 @@ export function holdingTwr(m: Model, h: Holding, a: number, b: number): number {
   return idx - 1;
 }
 
+/** A purchase that is still in the depot, in full or in part. */
+export interface Lot {
+  id: string;
+  date: string;
+  type: Activity['type'];
+  /** Shares bought and shares still held, after splits. */
+  bought: number;
+  shares: number;
+  /** Price paid per share, costs included as in the cost basis. */
+  price: number;
+  cost: number;
+  value: number;
+  gain: number;
+  pct: number;
+  estimated: boolean;
+}
+
+/** The open purchases of a holding at today's price. Sales use up the oldest purchases first, like the cost basis. */
+export function openLots(h: Holding): Lot[] {
+  let lots: Lot[] = [], held = 0;
+  for (const a of h.acts) {
+    if (dir(a.type) > 0) {
+      if (!(a.nShares > 0)) continue;
+      lots.push({ id: a.id, date: a.date, type: a.type, bought: a.nShares, shares: a.nShares, price: a.amount / a.nShares, cost: a.amount, value: 0, gain: 0, pct: 0, estimated: !!a.estimated });
+      held += a.nShares;
+    } else if (dir(a.type) < 0) {
+      let left = Math.min(a.nShares, held);
+      while (left > 1e-9 && lots.length) {
+        const lot = lots[0], take = Math.min(lot.shares, left);
+        lot.cost -= lot.cost * (take / lot.shares); lot.shares -= take; left -= take;
+        if (lot.shares <= 1e-9) lots.shift();
+      }
+      held = Math.max(0, held - a.nShares);
+      if (held < 1e-7) { held = 0; lots = []; }
+    }
+  }
+  for (const l of lots) { l.value = l.shares * h.price; l.gain = l.value - l.cost; l.pct = l.cost > 0 ? l.gain / l.cost : 0; }
+  return lots;
+}
+
 export type Breakdown = { key: string; value: number }[];
 
 export function breakdown(holdings: Holding[], by: 'type' | 'holding' | 'region' | 'sector'): Breakdown {

@@ -305,6 +305,22 @@
         }
       }
     },
+    "Alle %lld Käufe anzeigen": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle %lld Käufe anzeigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all %lld purchases"
+          }
+        }
+      }
+    },
     "Alle anzeigen": {
       "localizations": {
         "de": {
@@ -765,6 +781,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Your portfolio\nat a glance"
+          }
+        }
+      }
+    },
+    "Deine Käufe": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Käufe"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your purchases"
           }
         }
       }
@@ -1873,6 +1905,22 @@
         }
       }
     },
+    "Lädt": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lädt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading"
+          }
+        }
+      }
+    },
     "Länder": {
       "localizations": {
         "de": {
@@ -2705,6 +2753,22 @@
         }
       }
     },
+    "Weniger anzeigen": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weniger anzeigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show less"
+          }
+        }
+      }
+    },
     "Wert": {
       "localizations": {
         "de": {
@@ -2733,6 +2797,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Performance, dividends and prices, straight from your portfolio on %@."
+          }
+        }
+      }
+    },
+    "Wie sich jeder Kauf seit dem Kauftag entwickelt hat. Verkäufe bauen zuerst die ältesten Käufe ab.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie sich jeder Kauf seit dem Kauftag entwickelt hat. Verkäufe bauen zuerst die ältesten Käufe ab."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How each purchase has done since the day you bought. Sales use up the oldest purchases first."
           }
         }
       }
@@ -2989,6 +3069,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "not broken down"
+          }
+        }
+      }
+    },
+    "noch %@ von %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "noch %@ von %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ of %2$@ left"
           }
         }
       }

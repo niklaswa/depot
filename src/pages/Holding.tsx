@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { Activity } from '../../shared/types';
-import { alignPrices, holdingTwr } from '../../shared/calc';
+import { alignPrices, holdingTwr, openLots } from '../../shared/calc';
 import { useStore } from '../store';
 import { ACT_LABEL, day, eur, eurPrice, MONTHS, num, pct, SERIES, signed, signedPct, tone, TYPE_ONE } from '../format';
 import { Avatar, barOption, Card, Delta, EChart, LineChart, Stat, Tabs } from '../ui';
@@ -17,6 +17,8 @@ export default function HoldingPage({ isin }: { isin: string }) {
   const [mode, setMode] = useState<'Kurs' | 'Positionswert'>('Kurs');
   const [divBy, setDivBy] = useState<'Monat' | 'Quartal' | 'Jahr'>('Monat');
   const [edit, setEdit] = useState<Partial<Activity> | null>(null);
+  const [lotSort, setLotSort] = useState<'Datum' | 'Entwicklung'>('Datum');
+  const [lotsShown, setLotsShown] = useState(12);
   const b = m.days.length - 1;
   const first = h ? Math.max(0, h.acts[0].d - 5) : 0;
   const from = Math.max(first, s.rangeStart);
@@ -85,6 +87,12 @@ export default function HoldingPage({ isin }: { isin: string }) {
     return { total, tax, ttm, count: list.length, last, perShare: lastShares ? last.amount / lastShares : 0, option: barOption(keys.map(label), [{ name: t('Dividenden (brutto)'), data: keys.map(k => sums.get(k) ?? 0), color: SERIES[0] }]) };
   }, [h, m, isin, s.today, divBy]);
 
+  // Every purchase still held, at today's price.
+  const lots = useMemo(() => {
+    const list = h && h.shares > 1e-6 ? openLots(h).reverse() : [];
+    return lotSort === 'Datum' ? list : [...list].sort((x, y) => y.pct - x.pct);
+  }, [h, lotSort]);
+
   if (!h) {
     // Not held: a watchlist or comparison instrument, show the plain price chart.
     const series = s.prices[isin];
@@ -130,6 +138,29 @@ export default function HoldingPage({ isin }: { isin: string }) {
           <LineChart title={h.name} days={days} series={chart!.series} kind="eur" marks={chart!.marks} height={360} />
           <div className="legend">{mode === 'Positionswert' && <><span><i style={{ background: SERIES[0] }} />{t('Positionswert')}<b>{eur(h.value)}</b></span><span><i style={{ background: T.soft }} />{t('Investiert')}<b>{eur(h.cost)}</b></span></>}<span><i style={{ background: T.good, borderRadius: 4 }} />{t('Kauf oder Einlieferung')}</span><span><i style={{ background: T.bad, borderRadius: 4 }} />{t('Verkauf oder Auslieferung')}</span></div>
         </Card>
+        {lots.length > 0 && (
+          <Card title={t('Deine Käufe ({n})', { n: lots.length })} action={lots.length > 1 ? <Tabs value={lotSort} onChange={setLotSort} options={(['Datum', 'Entwicklung'] as const).map(id => ({ id, label: t(id) }))} /> : undefined}>
+            <div className="table-wrap">
+              <table className="lots-table">
+                <thead><tr><th className="left">{t('Gekauft am')}</th><th className="hide-sm">{t('Stück')}</th><th className="hide-sm">{t('Kaufkurs')}</th><th>{t('Einstand')}</th><th className="hide-sm">{t('Wert heute')}</th><th>{t('Entwicklung')}</th></tr></thead>
+                <tbody>
+                  {lots.slice(0, lotsShown).map(l => (
+                    <tr key={l.id}>
+                      <td className="left num">{day(l.date)}<small>{l.type === 'transfer_in' ? t('Einlieferung') + ' · ' : ''}<span className="only-sm">{num(l.shares)} × {eurPrice(l.price)}</span>{l.bought - l.shares > 1e-6 && <span className="hide-sm">{t('noch {a} von {b}', { a: num(l.shares), b: num(l.bought) })}</span>}{l.estimated && <span className="hide-sm"> {t('Kurs geschätzt')}</span>}</small></td>
+                      <td className="num hide-sm">{num(l.shares)}</td>
+                      <td className="num hide-sm">{eurPrice(l.price)}</td>
+                      <td className="num">{eur(l.cost)}<small className="only-sm">{eur(l.value)}</small></td>
+                      <td className="num hide-sm">{eur(l.value)}</td>
+                      <td className="num"><span className={tone(l.gain)}>{signedPct(l.pct)}</span><small className={tone(l.gain)}>{signed(l.gain)}</small></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {lots.length > lotsShown && <div style={{ textAlign: 'center', marginTop: 12 }}><button className="btn" onClick={() => setLotsShown(x => x + 100)}>{t('Weitere anzeigen ({n})', { n: lots.length - lotsShown })}</button></div>}
+            <p className="muted" style={{ marginTop: 12, fontSize: 12.5 }}>{t('Verkäufe bauen zuerst die ältesten Käufe ab. Dividenden sind hier nicht eingerechnet.')}</p>
+          </Card>
+        )}
         {divs && (
           <Card title={t('Dividenden')} action={<Tabs value={divBy} onChange={setDivBy} options={(['Monat', 'Quartal', 'Jahr'] as const).map(id => ({ id, label: t(id) }))} />}>
             <div className="hero-stats four" style={{ marginBottom: 18 }}>

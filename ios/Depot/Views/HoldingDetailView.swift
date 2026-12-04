@@ -7,6 +7,7 @@ struct HoldingDetailView: View {
     @State private var failed: String?
     @State private var range: ChartRange = .y1
     @State private var selection: Date?
+    @State private var allLots = false
 
     var body: some View {
         // Fresh figures from the overview, so the header follows a reload.
@@ -19,6 +20,7 @@ struct HoldingDetailView: View {
                     chart(d, grid: grid)
                     RangePicker(range: $range)
                     figures(h, d)
+                    if let lots = d.lots, !lots.isEmpty { purchases(lots) }
                     activities(d)
                 } else if let failed {
                     ContentUnavailableView("Verlauf nicht geladen", systemImage: "wifi.slash", description: Text(failed)).padding(.top, 30)
@@ -113,6 +115,43 @@ struct HoldingDetailView: View {
                 }
             }
         }
+    }
+
+    /** Every purchase still held and how it has done since. */
+    @ViewBuilder private func purchases(_ lots: [Lot]) -> some View {
+        let limit = 5
+        let shown = allLots ? lots : Array(lots.prefix(limit))
+        SectionTitle(text: "Deine Käufe")
+        Card(padding: 0) {
+            VStack(spacing: 0) {
+                ForEach(Array(shown.enumerated()), id: \.element.id) { i, l in
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(Fmt.day(l.date)).font(.subheadline.weight(.medium)).lineLimit(1)
+                            Amount(text: "\(Fmt.countShort(l.shares)) × \(Fmt.price(l.price))" + (l.bought - l.shares > 0.00005 ? " · " + String(format: L("noch %@ von %@"), Fmt.countShort(l.shares), Fmt.countShort(l.bought)) : ""))
+                                .font(.caption).foregroundStyle(Color.faint).lineLimit(1).minimumScaleFactor(0.85)
+                        }
+                        .layoutPriority(-1)
+                        Spacer(minLength: 8)
+                        VStack(alignment: .trailing, spacing: 4) {
+                            ChangePill(value: l.pct, text: Fmt.signedPct(l.pct))
+                            Amount(text: Fmt.signed(l.gain)).font(.caption.weight(.medium)).foregroundStyle(Color.tone(l.gain))
+                        }
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 11)
+                    if i < shown.count - 1 { Divider().overlay(Color.cardLine).padding(.leading, 16) }
+                }
+                if lots.count > limit {
+                    Divider().overlay(Color.cardLine)
+                    Button { withAnimation(.snappy(duration: 0.3)) { allLots.toggle() } } label: {
+                        Text(allLots ? LocalizedStringKey("Weniger anzeigen") : LocalizedStringKey("Alle \(lots.count) Käufe anzeigen")).font(.subheadline.weight(.medium)).frame(maxWidth: .infinity).frame(height: 46).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain).foregroundStyle(Color(hex: 0x4a94f5))
+                }
+            }
+            .padding(.vertical, 4)
+        }
+        Text("Wie sich jeder Kauf seit dem Kauftag entwickelt hat. Verkäufe bauen zuerst die ältesten Käufe ab.").font(.caption).foregroundStyle(Color.faint).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
     }
 
     @ViewBuilder private func activities(_ d: HoldingDetail) -> some View {

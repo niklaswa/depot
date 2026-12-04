@@ -2,7 +2,7 @@ import { dataName, type Lang } from '../shared/i18n';
 import { brandOf } from '../shared/brands';
 import { demoData } from '../shared/demo';
 import type { Activity, FundHoldings, Instrument, PriceSeries } from '../shared/types';
-import { breakdown, buildModel, holdingTwr, rangeStats, timeline, xray, type Model } from '../shared/calc';
+import { breakdown, buildModel, holdingTwr, openLots, rangeStats, timeline, xray, type Model } from '../shared/calc';
 import { CENTER, ISO, LAND_ROWS } from '../shared/geo';
 
 // Endpoints of the native app: figures arrive computed, so the app needs no copy of the calculation.
@@ -116,6 +116,8 @@ export async function appHolding(env: AppEnv, uid: string, isin: string, prices:
     twr: r4(holdingTwr(m, h, -1, n - 1)),
     start: m.days[from], prices: Array.from(px.subarray(from), r4), shareCount: Array.from(sh.subarray(from), r4),
     activities: [...h.acts].reverse().map(a => ({ ...actOut(a), realized: a.realized === undefined ? null : r2(a.realized) })),
+    // Open purchases, newest first, each at today's price.
+    lots: openLots(h).reverse().map(l => ({ id: l.id, date: l.date.slice(0, 10), type: l.type, bought: r4(l.bought), shares: r4(l.shares), price: r4(l.price), cost: r2(l.cost), value: r2(l.value), gain: r2(l.gain), pct: r4(l.pct), estimated: l.estimated })),
   };
 }
 

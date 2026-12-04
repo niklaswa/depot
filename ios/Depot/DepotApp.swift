@@ -4,11 +4,17 @@ import SwiftUI
 struct DepotApp: App {
     @State private var store = Store()
     @Environment(\.scenePhase) private var phase
+    @State private var splash = Splash.Stage.playing
 
     var body: some Scene {
         WindowGroup {
-            Group {
-                if store.signedIn { RootView() } else { LoginView() }
+            ZStack {
+                Group {
+                    if store.signedIn { RootView() } else { LoginView() }
+                }
+                // The app comes forward as the logo opens.
+                .scaleEffect(splash == .playing ? 0.94 : 1)
+                if splash != .gone { Splash(ready: !store.signedIn || store.overview != nil || store.error != nil, stage: $splash) }
             }
             .environment(store)
             .preferredColorScheme(.dark)
@@ -64,7 +70,7 @@ struct Screen<Content: View>: View {
             } else if let e = store.error {
                 ContentUnavailableView("Keine Daten", systemImage: "wifi.slash", description: Text(e)).padding(.top, 80)
             } else {
-                ProgressView().controlSize(.large).padding(.top, 120)
+                LineLoader().padding(.top, 140)
             }
         }
         .background(Color.canvas)
