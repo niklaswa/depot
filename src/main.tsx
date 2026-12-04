@@ -350,12 +350,20 @@ function App() {
   const [auth, setAuth] = useState<'in' | 'new' | null>(null);
   const [theme, setTheme] = useState(currentTheme);
   const pickTheme = (id: string) => { applyTheme(id); setTheme(id); };
-  const themePicker = (
-    <label className="theme-pick">{t('Design')}
-      <select value={theme} onChange={e => pickTheme(e.target.value)}>{THEMES.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
-    </label>
-  );
   const demo = s.status === 'demo';
+  // Visitors have no account dialog, so the language sits next to the theme for them.
+  const themePicker = (
+    <>
+      <label className="theme-pick">{t('Design')}
+        <select value={theme} onChange={e => pickTheme(e.target.value)}>{THEMES.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+      </label>
+      {demo && (
+        <label className="theme-pick">Sprache / Language
+          <select value={lang} onChange={e => setLang(e.target.value as typeof lang)}><option value="de">Deutsch</option><option value="en">English</option></select>
+        </label>
+      )}
+    </>
+  );
   const [more, setMore] = useState(false);
   useEffect(() => { setMore(false); }, [route, demo]);
   useEffect(() => { if (!demo) setAuth(null); }, [demo]);
