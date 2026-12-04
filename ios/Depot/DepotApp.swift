@@ -12,8 +12,9 @@ struct DepotApp: App {
                 Group {
                     if store.signedIn { RootView() } else { LoginView() }
                 }
-                // The app comes forward as the logo opens.
-                .scaleEffect(splash == .playing ? 0.94 : 1)
+                // The app comes into focus as the logo opens. No scaling here: a transformed
+                // navigation stack measures its safe area wrongly and jumps when the transform ends.
+                .blur(radius: splash == .playing ? 10 : 0)
                 if splash != .gone { Splash(ready: !store.signedIn || store.overview != nil || store.error != nil, stage: $splash) }
             }
             .environment(store)
