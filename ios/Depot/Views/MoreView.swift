@@ -3,11 +3,12 @@ import SwiftUI
 struct MoreView: View {
     @Environment(Store.self) private var store
     @State private var confirmSignOut = false
+    @AppStorage("showEmptyAccounts") private var showEmpty = false
 
     var body: some View {
         Screen(title: "Mehr") { o in
             if let bank = o.bank, !bank.accounts.isEmpty, let stats = o.stats {
-                wealth(bank, depot: stats.value)
+                if let h = bank.history, h.cash.count > 2 { WealthView(history: h, cashNow: bank.total, depotNow: stats.value) } else { wealth(bank, depot: stats.value) }
                 accounts(bank)
             }
             if let acts = o.activities, !acts.isEmpty {
@@ -76,24 +77,40 @@ struct MoreView: View {
     }
 
     @ViewBuilder private func accounts(_ bank: Overview.Bank) -> some View {
-        SectionTitle(text: "Bankkonten")
-        Card(padding: 0) {
-            VStack(spacing: 0) {
-                ForEach(Array(bank.accounts.enumerated()), id: \.element.id) { i, a in
-                    HStack(spacing: 12) {
-                        Logo(brand: a.brand, name: a.bank, size: 34, symbol: "building.columns")
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(a.name.isEmpty ? a.bank : a.name).font(.subheadline.weight(.medium)).lineLimit(1)
-                            Text(a.bank).font(.caption).foregroundStyle(Color.faint).lineLimit(1)
-                        }
-                        Spacer(minLength: 8)
-                        Amount(text: Fmt.eur(a.balance)).font(.subheadline.weight(.semibold))
-                    }
-                    .padding(.horizontal, 16).padding(.vertical, 11)
-                    if i < bank.accounts.count - 1 { Divider().overlay(Color.cardLine).padding(.leading, 62) }
+        let empty = bank.accounts.filter { abs($0.balance) < 0.005 }.count
+        let list = showEmpty ? bank.accounts : bank.accounts.filter { abs($0.balance) >= 0.005 }
+        HStack(alignment: .firstTextBaseline) {
+            SectionTitle(text: "Bankkonten")
+            if empty > 0 {
+                Button { withAnimation(.snappy(duration: 0.25)) { showEmpty.toggle() } } label: {
+                    Image(systemName: showEmpty ? "eye" : "eye.slash").font(.subheadline.weight(.medium)).foregroundStyle(Color.soft).frame(width: 44, height: 32, alignment: .trailing).contentShape(.rect)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(showEmpty ? Text("Leere Konten ausblenden") : Text("Leere Konten zeigen"))
             }
-            .padding(.vertical, 4)
+        }
+        if !list.isEmpty {
+            Card(padding: 0) {
+                VStack(spacing: 0) {
+                    ForEach(Array(list.enumerated()), id: \.element.id) { i, a in
+                        HStack(spacing: 12) {
+                            Logo(brand: a.brand, name: a.bank, size: 34, symbol: "building.columns")
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(a.name.isEmpty ? a.bank : a.name).font(.subheadline.weight(.medium)).lineLimit(1)
+                                Text(a.bank).font(.caption).foregroundStyle(Color.faint).lineLimit(1)
+                            }
+                            Spacer(minLength: 8)
+                            Amount(text: Fmt.eur(a.balance)).font(.subheadline.weight(.semibold))
+                        }
+                        .padding(.horizontal, 16).padding(.vertical, 11)
+                        if i < list.count - 1 { Divider().overlay(Color.cardLine).padding(.leading, 62) }
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        }
+        if empty > 0, !showEmpty {
+            Text("Ohne Guthaben ausgeblendet: \(empty)").font(.caption).foregroundStyle(Color.faint).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
         }
     }
 }

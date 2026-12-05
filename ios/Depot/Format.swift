@@ -38,6 +38,7 @@ enum Fmt {
     /** Share count for narrow rows: at most two decimals. */
     static func countShort(_ v: Double) -> String { short.string(from: NSNumber(value: v)) ?? "0" }
     static func day(_ d: Date) -> String { dayOut.string(from: d) }
+    static func iso(_ d: Date) -> String { DayGrid.parser.string(from: d) }
     static func day(_ iso: String) -> String { DayGrid.parser.date(from: String(iso.prefix(10))).map(day) ?? iso }
     static func month(_ d: Date) -> String { monthOut.string(from: d) }
     static func time(_ ms: Double) -> String { ms > 0 ? timeOut.string(from: Date(timeIntervalSince1970: ms / 1000)) : L("noch nie") }

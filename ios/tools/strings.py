@@ -6,6 +6,8 @@ EN = {
     '%@ Stk. · %@': '%1$@ sh. · %2$@',
     '%@ · %lld im Plus, %lld im Minus': '%1$@ · %2$lld up, %3$lld down',
     '1J': '1Y', '3J': '3Y',
+    'Guthaben': 'Cash', 'Im Depot investiert': 'Paid into portfolio', 'Leere Konten ausblenden': 'Hide empty accounts', 'Leere Konten zeigen': 'Show empty accounts',
+    'Ohne Guthaben ausgeblendet: %lld': 'Hidden without a balance: %lld', '„%@“ zählt erst ab dem %@.': '“%1$@” only counts from %2$@.',
     'Abmelden': 'Sign out', 'Aktie': 'Stock', 'Aktien': 'Stocks', 'Aktivitäten': 'Activities', 'Alle': 'All', 'Alle anzeigen': 'Show all',
     'Anleihe': 'Bond', 'Anleihen': 'Bonds', 'Ansicht': 'View', 'Anteil am Depot': 'Share of portfolio', 'Art': 'Type', 'Aufteilung': 'Allocation',
     'Auslieferung': 'Transfer out', 'Bankkonten': 'Bank accounts', 'Basis': 'Base', 'Beträge verbergen': 'Hide amounts', 'Beträge zeigen': 'Show amounts',

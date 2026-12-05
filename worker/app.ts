@@ -4,6 +4,7 @@ import { demoData } from '../shared/demo';
 import type { Activity, FundHoldings, Instrument, PriceSeries } from '../shared/types';
 import { breakdown, buildModel, holdingTwr, openLots, rangeStats, timeline, xray, type Model } from '../shared/calc';
 import { CENTER, ISO, LAND_ROWS } from '../shared/geo';
+import { wealthHistory } from '../shared/cash';
 
 // Endpoints of the native app: figures arrive computed, so the app needs no copy of the calculation.
 
@@ -36,11 +37,13 @@ const actOut = (a: Activity) => ({ id: a.id, type: a.type, date: a.date, isin: a
 /** Everything the start screens show, in one response. */
 export async function appOverview(env: AppEnv, uid: string, owner: boolean, prices: Record<string, PriceSeries>, lang: Lang = 'de') {
   const demo = uid === DEMO;
-  const [{ m, acts }, me, at, bank] = await Promise.all([
+  const [{ m, acts }, me, at, bank, booked] = await Promise.all([
     load(env, uid, prices),
     demo ? { name: lang === 'en' ? 'Sample portfolio' : 'Beispieldepot' } : env.DB.prepare('SELECT name FROM users WHERE id = ?').bind(uid).first<{ name: string }>(),
     demo ? { value: String(Date.now()) } : env.DB.prepare("SELECT value FROM kv WHERE key = 'prices_at'").first<{ value: string }>(),
     owner && !demo ? env.DB.prepare('SELECT uid, bank, name, balance, balance_at FROM bank_accounts WHERE user_id = ? ORDER BY created_at').bind(uid).all<{ uid: string; bank: string; name: string; balance: number | null; balance_at: number | null }>() : null,
+    // Booked money per account and day, enough to walk the balances back from today.
+    owner && !demo ? env.DB.prepare('SELECT account, date, SUM(amount) amount FROM bank_tx WHERE user_id = ? AND pending = 0 GROUP BY account, date').bind(uid).all<{ account: string; date: string; amount: number }>() : null,
   ]);
   const n = m.days.length;
   const names = (isin: string | null, fallback: string) => (isin && m.byIsin.get(isin)?.name) || fallback;
@@ -97,7 +100,18 @@ export async function appOverview(env: AppEnv, uid: string, owner: boolean, pric
       recent: income.slice(-40).reverse().map(a => ({ id: a.id, type: a.type, date: a.date.slice(0, 10), isin: a.isin, name: names(a.isin, a.name), amount: r2(a.amount), tax: r2(a.tax) })),
     },
     activities: acts.slice(-150).reverse().map(a => ({ ...actOut(a), name: names(a.isin, a.name) })),
-    bank: bank ? { accounts: bank.results.map(a => ({ uid: a.uid, bank: a.bank, brand: brandOf(a.bank) ?? brandOf(a.name), name: a.name, balance: r2(a.balance ?? 0), at: a.balance_at ?? 0 })), total: r2(bank.results.reduce((t, a) => t + (a.balance ?? 0), 0)) } : null,
+    bank: bank ? { accounts: bank.results.map(a => ({ uid: a.uid, bank: a.bank, brand: brandOf(a.bank) ?? brandOf(a.name), name: a.name, balance: r2(a.balance ?? 0), at: a.balance_at ?? 0 })), total: r2(bank.results.reduce((t, a) => t + (a.balance ?? 0), 0)), history: wealthOut(m, bank.results, booked?.results ?? []) } : null,
+  };
+}
+
+/** Total wealth per day for the chart of the app, or null when there is too little to draw. */
+function wealthOut(m: Model, accounts: { uid: string; bank: string; name: string; balance: number | null }[], tx: { account: string; date: string; amount: number }[]) {
+  const w = wealthHistory(m, accounts, tx, berlinDay());
+  if (!w || w.days.length < 3) return null;
+  return {
+    start: w.days[0], cash: w.cash.map(Math.round), depot: w.depot.map(Math.round), paid: w.paid.map(Math.round),
+    // Accounts whose balance before their first transaction is unknown.
+    partial: w.partial.filter(p => p.first > w.days[0]).map(p => ({ name: p.account.name || p.account.bank, first: p.first })),
   };
 }
 

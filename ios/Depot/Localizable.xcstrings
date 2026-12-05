@@ -1473,6 +1473,22 @@
         }
       }
     },
+    "Guthaben": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guthaben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cash"
+          }
+        }
+      }
+    },
     "Guthaben %@": {
       "localizations": {
         "de": {
@@ -1597,6 +1613,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "IRR · max drawdown %@"
+          }
+        }
+      }
+    },
+    "Im Depot investiert": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Depot investiert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paid into portfolio"
           }
         }
       }
@@ -1853,6 +1885,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Price gain"
+          }
+        }
+      }
+    },
+    "Leere Konten ausblenden": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leere Konten ausblenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide empty accounts"
+          }
+        }
+      }
+    },
+    "Leere Konten zeigen": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leere Konten zeigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show empty accounts"
           }
         }
       }
@@ -2141,6 +2205,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Looked through with the ten largest holdings only: %@. The rest is listed as “Other holdings”."
+          }
+        }
+      }
+    },
+    "Ohne Guthaben ausgeblendet: %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne Guthaben ausgeblendet: %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden without a balance: %lld"
           }
         }
       }
@@ -3229,6 +3309,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "through %@"
+          }
+        }
+      }
+    },
+    "„%@“ zählt erst ab dem %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ zählt erst ab dem %@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@” only counts from %2$@."
           }
         }
       }
