@@ -65,8 +65,14 @@ The app is generated with [XcodeGen](https://github.com/yonaskolb/XcodeGen):
 cd ios && xcodegen
 ```
 
-It signs in with the same passkey as the website. For that the Worker serves `/.well-known/apple-app-site-association`, listing the app IDs from the `APPLE_APP_IDS` variable (`TEAMID.top.niklas.depot`). Without a passkey, a one-time code from the account dialog on the website links a device instead. The sign-in screen also opens the sample portfolio without an account; debug builds start in it with the launch argument `-demo YES`.
+The Apple team that signs the app is read from `ios/Local.xcconfig`, which is not in the repository; copy `ios/Local.xcconfig.example` and set your team.
+
+It signs in with the same passkey as the website. For that the Worker serves `/.well-known/apple-app-site-association`, listing the app IDs from `APPLE_APP_IDS` (`TEAMID.top.niklas.depot`), set with `npx wrangler secret put APPLE_APP_IDS` and in `.dev.vars` for local use. Without a passkey, a one-time code from the account dialog on the website links a device instead. The sign-in screen also opens the sample portfolio without an account; debug builds start in it with the launch argument `-demo YES`.
 
 ## Privacy
 
 There is no tracking and no third-party script. Broker logins are never stored: Trade Republic data arrives as PDFs or through a session you confirm in the broker's app, bank data through a consent you grant at your bank. Every account's data is separated by user.
+
+## License
+
+[MIT](LICENSE)

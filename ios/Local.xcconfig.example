@@ -1,0 +1,3 @@
+// Copy to Local.xcconfig and set the Apple team that signs the app.
+// Passkeys need a paid team (Associated Domains).
+DEVELOPMENT_TEAM = ABCDE12345

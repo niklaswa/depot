@@ -5,6 +5,12 @@ options:
     iOS: "26.0"
   createIntermediateGroups: true
   developmentLanguage: de
+  # Local.xcconfig is not in the repository, so the project also generates without it.
+  disabledValidations: [missingConfigFiles]
+# The Apple team that signs the app lives in Local.xcconfig; copy Local.xcconfig.example.
+configFiles:
+  Debug: Local.xcconfig
+  Release: Local.xcconfig
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -12,8 +18,6 @@ settings:
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
     MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
-    # Set to the Apple team that signs the app; passkeys need a paid team (Associated Domains).
-    DEVELOPMENT_TEAM: ABCDE12345
 targets:
   Depot:
     type: application

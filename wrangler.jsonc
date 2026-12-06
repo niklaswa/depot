@@ -8,8 +8,9 @@
   "preview_urls": false,
   "routes": [{ "pattern": "depot.niklas.top", "custom_domain": true }],
   // Client ID of the integration from the Parqet developer console; empty disables the Parqet import.
+  // APPLE_APP_IDS (`TEAMID.bundle.id`, comma separated) is set as a secret, see the README.
   // EB_APP_ID: application of the Enable Banking control panel, its private key is the secret EB_PRIVATE_KEY.
-  "vars": { "PARQET_CLIENT_ID": "01a21f4d-4be6-739a-a04f-5da9fe2fc915", "EB_APP_ID": "a7d3109d-87dd-4396-b82d-568e726b3b8c", "APPLE_APP_IDS": "ABCDE12345.top.niklas.depot" },
+  "vars": { "PARQET_CLIENT_ID": "01a21f4d-4be6-739a-a04f-5da9fe2fc915", "EB_APP_ID": "a7d3109d-87dd-4396-b82d-568e726b3b8c" },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
