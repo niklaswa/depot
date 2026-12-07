@@ -9,7 +9,7 @@ A self-hosted portfolio tracker for stocks, ETFs and crypto. It runs as a single
 ## What it does
 
 - **Performance that adds up.** Value over time, time-weighted return (TTWROR), money-weighted return (IRR), drawdown, and a comparison against MSCI World, S&P 500, DAX or any other instrument.
-- **Trade Republic by PDF.** Drop statements, savings plan receipts, dividends and tax documents into the browser. The PDFs are parsed on your device and never uploaded.
+- **Trade Republic and comdirect by PDF.** Drop statements, savings plan receipts, dividends and tax documents into the browser. The PDFs are parsed on your device and never uploaded.
 - **X-Ray for funds.** See which single stocks, countries and sectors sit inside your ETFs, where positions overlap, and a world map of where the money actually is. The full constituent lists are fetched from the issuers (iShares, Vanguard, Amundi, Xtrackers, VanEck) for every fund somebody holds and refreshed monthly.
 - **Dividends.** Payments per month and year, yield on cost and a calendar for the next twelve months.
 - **Taxes (Germany).** Exemption order, loss pots, advance lump sum (Vorabpauschale) and a planner for using the allowance.

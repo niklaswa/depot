@@ -112,12 +112,12 @@ export default function ImportPage() {
       <Top title={t('Import')} range={false} filter={false} />
       <div className="stack">
         {s.status === 'ready' && s.raw.user?.owner && <TrSync />}
-        <Card title="Trade Republic PDFs">
+        <Card title={t('PDFs von Trade Republic und comdirect')}>
           <div className={'drop' + (over ? ' over' : '')}
             onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
             onDrop={async e => { e.preventDefault(); setOver(false); run(await filesFromDrop(e.dataTransfer.items)); }}>
             <b style={{ fontSize: 15, color: 'var(--text)' }}>{t('PDFs oder ganze Ordner hierher ziehen')}</b>
-            <span>{t('Abrechnungen, Sparpläne, Saveback, Dividenden, Zinsen, Steuerkorrekturen und Depotüberträge werden erkannt. Alles andere wird übersprungen, doppelte Dokumente zählen nur einmal.')}</span>
+            <span>{t('Abrechnungen, Sparpläne, Saveback, Dividenden, Zinsen, Steuerbelege und Depotüberträge werden erkannt. Alles andere wird übersprungen, doppelte Dokumente zählen nur einmal.')}</span>
             <div style={{ display: 'flex', gap: 8 }}>
               <button className="btn" onClick={() => fileInput.current?.click()}>{t('Dateien wählen')}</button>
               <button className="btn" onClick={() => dirInput.current?.click()}>{t('Ordner wählen')}</button>

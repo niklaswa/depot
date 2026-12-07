@@ -1,10 +1,9 @@
-// Parses a folder of Trade Republic PDFs into activities.json (text cache keeps reruns fast).
+// Parses a folder of broker PDFs into activities.json (text cache keeps reruns fast).
 import { readdirSync, statSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, relative, dirname } from 'node:path';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { pdfToText } from '../shared/pdftext.ts';
-import { parseTradeRepublic } from '../shared/trparser.ts';
-import { assignIds } from '../shared/importer.ts';
+import { assignIds, parseDocument } from '../shared/importer.ts';
 
 const [root, out, cachePath] = process.argv.slice(2);
 const files: string[] = [];
@@ -31,7 +30,7 @@ for (const f of files) {
       cache[rel] = '';
     }
   }
-  const parsed = parseTradeRepublic(cache[rel]);
+  const parsed = parseDocument(cache[rel]);
   stats[parsed.status + ' ' + parsed.title] = (stats[parsed.status + ' ' + parsed.title] ?? 0) + 1;
   if (parsed.status === 'ok') docs.push({ dir: dirname(rel), file: rel, parsed });
   else if (parsed.status === 'unknown' && parsed.title) console.error('UNPARSED', parsed.title, rel);

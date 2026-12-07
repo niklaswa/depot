@@ -16,7 +16,7 @@ export interface Activity {
   fee: number;
   /** Positive = paid, negative = refunded. */
   tax: number;
-  source: 'tr-pdf' | 'tr-sync' | 'sc-sync' | 'manual';
+  source: 'tr-pdf' | 'cd-pdf' | 'tr-sync' | 'sc-sync' | 'manual';
   /** Portfolio id, see `Doc` of kind `portfolio`. */
   portfolio?: string;
   /** Tax details printed on the receipt, as a JSON string of `TaxMeta` when stored. */

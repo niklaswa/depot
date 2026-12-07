@@ -8,6 +8,12 @@ export interface ParsedDoc {
   /** Stable identity of the document, equal for two downloads of the same document. */
   key: string;
   activities: ParsedActivity[];
+  /** Where the activities come from, Trade Republic when unset. */
+  source?: 'cd-pdf';
+  /** Set when a booking is spread over two documents sharing a reference. */
+  pair?: { ref: string; role: 'receipt' | 'tax' };
+  /** ISINs by WKN the document states. */
+  wkn?: Record<string, string>;
 }
 
 const ISIN = /\b([A-Z]{2}[A-Z0-9]{9}\d)\b/;

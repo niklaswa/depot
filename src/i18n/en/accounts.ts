@@ -69,8 +69,9 @@ const en: Record<string, string> = {
   'Aktivitäten, die du zusätzlich als PDF importierst, erkennt Depot nicht als doppelt. Nutze pro Depot entweder den PDF- oder den Parqet-Import.':
     'Depot does not recognise activities that you also import as PDF as duplicates. Use either the PDF or the Parqet import per portfolio.',
   'PDFs oder ganze Ordner hierher ziehen': 'Drag PDFs or whole folders here',
-  'Abrechnungen, Sparpläne, Saveback, Dividenden, Zinsen, Steuerkorrekturen und Depotüberträge werden erkannt. Alles andere wird übersprungen, doppelte Dokumente zählen nur einmal.':
-    'Statements, savings plans, Saveback, dividends, interest, tax corrections and portfolio transfers are recognised. Everything else is skipped, duplicate documents count only once.',
+  'PDFs von Trade Republic und comdirect': 'PDFs from Trade Republic and comdirect',
+  'Abrechnungen, Sparpläne, Saveback, Dividenden, Zinsen, Steuerbelege und Depotüberträge werden erkannt. Alles andere wird übersprungen, doppelte Dokumente zählen nur einmal.':
+    'Statements, savings plans, Saveback, dividends, interest, tax documents and portfolio transfers are recognised. Everything else is skipped, duplicate documents count only once.',
   'Dateien wählen': 'Choose files', 'Ordner wählen': 'Choose folder',
   'Die PDFs werden in deinem Browser gelesen und verlassen dein Gerät nicht. Gespeichert werden nur die erkannten Aktivitäten.': 'The PDFs are read in your browser and do not leave your device. Only the recognised activities are stored.',
   '{done} von {total} PDFs gelesen': '{done} of {total} PDFs read',
@@ -106,6 +107,7 @@ const en: Record<string, string> = {
 
   // Names and notes of activities built by the importers
   Steuerkorrektur: 'Tax correction', Vorabpauschale: 'Advance lump sum', 'Steuerkorrektur Dividende': 'Dividend tax correction', Storno: 'Reversal', Reklassifizierung: 'Reclassification',
+  Fusion: 'Merger', Spitzenausgleich: 'Fractional share settlement', 'Änderung Freistellungsauftrag': 'Exemption order changed',
   Tilgung: 'Redemption', Ausbuchung: 'Derecognition', 'Übernahme-/abfindungsangebot': 'Takeover/compensation offer', 'aus Parqet importiert': 'imported from Parqet',
   // Why the Trade Republic sync skips an entry (shared/trsync.ts, worker/tr.ts)
   'Korrekturbuchung einer Dividende': 'Correction of a dividend', Kapitalmaßnahme: 'Corporate action', 'Keine Depotbuchung': 'Not a portfolio transaction', 'ISIN nicht erkennbar': 'ISIN not recognisable',

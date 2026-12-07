@@ -2,7 +2,7 @@ import type { Activity, TaxMeta } from './types.ts';
 import type { Holding, Model, NormActivity } from './calc.ts';
 
 /** Receipts and synced entries carry the taxes the broker really withheld; manual and third-party rows do not. */
-const fromBroker = (source: string) => source === 'tr-pdf' || source === 'tr-sync' || source === 'sc-sync';
+const fromBroker = (source: string) => source === 'tr-pdf' || source === 'cd-pdf' || source === 'tr-sync' || source === 'sc-sync';
 
 /** Base rate (Basiszins) per year, the basis of the prepayment tax on accumulating funds booked the January after. */
 export const BASE_RATE: Record<number, number> = { 2018: 0.0087, 2019: 0.0052, 2020: 0.0007, 2021: 0, 2022: 0, 2023: 0.0255, 2024: 0.0229, 2025: 0.0253, 2026: 0.032 };

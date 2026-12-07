@@ -1,15 +1,16 @@
 import * as pdfjs from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { pdfToText } from '../shared/pdftext';
-import { parseTradeRepublic } from '../shared/trparser';
-import type { ImportDoc } from '../shared/importer';
+import { missingWkns, parseDocument, resolveWkns, type ImportDoc } from '../shared/importer';
+import type { SearchHit } from '../shared/types';
+import { api } from './api';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 export interface PdfFile { file: File; path: string }
 export interface ParseResult { docs: ImportDoc[]; ignored: number; unknown: string[]; failed: string[] }
 
-/** Reads PDFs in the browser and extracts Trade Republic activities. Nothing but the result leaves the device. */
+/** Reads PDFs in the browser and extracts the activities of broker receipts. Nothing but the result leaves the device. */
 export async function parsePdfs(files: PdfFile[], onProgress: (done: number) => void): Promise<ParseResult> {
   const res: ParseResult = { docs: [], ignored: 0, unknown: [], failed: [] };
   let done = 0;
@@ -18,7 +19,7 @@ export async function parsePdfs(files: PdfFile[], onProgress: (done: number) => 
       const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), verbosity: 0 }).promise;
       const text = doc.numPages > 6 ? '' : await pdfToText(doc);
       await doc.destroy();
-      const parsed = parseTradeRepublic(text);
+      const parsed = parseDocument(text);
       if (parsed.status === 'ok') res.docs.push({ dir: path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '', file: path, parsed });
       else if (parsed.status === 'unknown' && parsed.title) res.unknown.push(path);
       else res.ignored++;
@@ -27,6 +28,15 @@ export async function parsePdfs(files: PdfFile[], onProgress: (done: number) => 
     }
     onProgress(++done);
   }
+  // Some receipts name a security by WKN only. What the other documents do not settle is looked up.
+  const found: Record<string, string> = {};
+  for (const wkn of missingWkns(res.docs).slice(0, 40)) {
+    const hit = (await api<SearchHit[]>('/search?q=' + encodeURIComponent(wkn)).catch(() => [])).find(h => h.wkn === wkn);
+    if (hit) found[wkn] = hit.isin;
+  }
+  const { docs, unresolved } = resolveWkns(res.docs, found);
+  res.docs = docs;
+  res.unknown.push(...unresolved);
   return res;
 }
 
