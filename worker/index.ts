@@ -4,6 +4,7 @@ import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthe
 import { DEMO_ISINS } from '../shared/demo';
 import { BRANDS, isBrand } from '../shared/brands';
 import { fetchHistory, fetchQuote, MASTER_VERSION, resolveInstrument, searchInstruments } from '../shared/provider';
+import { mergeSeries, YahooRun } from '../shared/yahoo';
 import { BACKUP_MAX_FILE, backupCreate, backupDelete, backupExport, BackupError, backupGet, backupList, backupRestore } from './backup';
 import { TR_HISTORY_UNTIL } from '../shared/trsync';
 import { TrError, trForget, trLogin, trPoll, trPreview, trStatus } from './tr';
@@ -37,6 +38,10 @@ const OPEN_TTL = 6 * 3600_000;
 const QUOTE_TTL = 10 * 60_000;
 const HISTORY_SHARE = 8;
 const RETRY_TTL = 60 * 60_000;
+// A weekend with a holiday on each side: a series that ends later than this has no gap worth a request.
+const GAP_DAYS = 5;
+// Most requests one instrument can take when the second source steps in: onvista, ticker, search, listing, exchange rate.
+const FALLBACK_COST = 5;
 
 const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(typeof data === 'string' ? data : JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers } });
@@ -175,6 +180,9 @@ function withQuote(series: string, q: [string, number, number] | undefined): str
   return q && last && q[0] > last ? `${series.slice(0, -1)},["${q[0]}",${q[1]}]]` : series;
 }
 
+/** Known by name only: the snapshot with listing, sector and splits did not load. */
+const sketchy = (i: Instrument) => !!i.priced && ['stock', 'etf', 'fund'].includes(i.type) && !i.provider?.idNotation;
+
 /** Resolves new instruments and refreshes quotes and stale price series within a request budget. */
 async function refresh(env: Env, budget: number, force: boolean): Promise<{ remaining: number; updated: number; processed: number }> {
   const now = Date.now();
@@ -186,7 +194,7 @@ async function refresh(env: Env, budget: number, force: boolean): Promise<{ rema
        FROM activities WHERE deleted = 0 AND isin IS NOT NULL GROUP BY isin`,
     ).all<{ isin: string; first: string; last: string; name: string; net: number }>(),
     env.DB.prepare('SELECT isin, data, resolved_at FROM instruments').all<{ isin: string; data: string; resolved_at: number }>(),
-    env.DB.prepare('SELECT isin, from_date, updated_at FROM prices').all<{ isin: string; from_date: string; updated_at: number }>(),
+    env.DB.prepare("SELECT isin, from_date, updated_at, json_extract(series, '$[#-1][0]') last FROM prices").all<{ isin: string; from_date: string; updated_at: number; last: string | null }>(),
     watched(env),
     env.DB.prepare("SELECT value FROM kv WHERE key = 'quotes'").first<{ value: string }>(),
   ]);
@@ -199,6 +207,7 @@ async function refresh(env: Env, budget: number, force: boolean): Promise<{ rema
   const shift = (day: string, n: number) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
   let remaining = 0, updated = 0, processed = 0;
   const writes: D1PreparedStatement[] = [];
+  const closes: D1PreparedStatement[] = [];
 
   // Latest quotes first: they are cheap and carry the running day, which the daily closes lack until the next morning.
   const oldQuotes: Quotes = quoteRow ? JSON.parse(quoteRow.value) : {};
@@ -220,7 +229,14 @@ async function refresh(env: Env, budget: number, force: boolean): Promise<{ rema
       const old = quotes[d.isin];
       try {
         const q = await fetchQuote(d.data);
-        if (q) { if (!old || old[0] !== q[0] || old[1] !== q[1]) updated++; quotes[d.isin] = [q[0], q[1], now]; }
+        if (q) {
+          // The last quote of a finished day becomes its close, so the history grows even when no source delivers one.
+          if (old && old[0] < q[0]) closes.push(env.DB.prepare(
+            "UPDATE prices SET series = json_insert(series, '$[#]', json_array(?2, ?3)) WHERE isin = ?1 AND json_extract(series, '$[#-1][0]') < ?2",
+          ).bind(d.isin, old[0], old[1]));
+          if (!old || old[0] !== q[0] || old[1] !== q[1]) updated++;
+          quotes[d.isin] = [q[0], q[1], now];
+        }
         else if (old) old[2] = now;
       } catch (e) {
         console.error('quote failed', d.isin, String(e));
@@ -229,29 +245,74 @@ async function refresh(env: Env, budget: number, force: boolean): Promise<{ rema
     }));
   }
   processed += due.length;
-  if (due.length) await env.DB.prepare("INSERT OR REPLACE INTO kv (key, value) VALUES ('quotes', ?)").bind(JSON.stringify(quotes)).run();
+  // In one batch: a close that is not stored must not be overwritten by the next quote.
+  if (due.length) await env.DB.batch([...closes, env.DB.prepare("INSERT OR REPLACE INTO kv (key, value) VALUES ('quotes', ?)").bind(JSON.stringify(quotes))]);
+
+  const yahoo = new YahooRun();
+  let blocked = false;
 
   for (const w of wanted) {
     let known = inst.get(w.isin);
     const from = shift(w.from, -10);
     const p = prices.get(w.isin);
-    const needResolve = !known || (known.data.v ?? 1) < MASTER_VERSION || (!known.data.priced && now - known.at > 7 * 864e5);
-    const stale = !p || p.from_date > from || (w.open && now - p.updated_at > OPEN_TTL);
+    const needResolve = !known || (known.data.v ?? 1) < MASTER_VERSION || ((!known.data.priced || sketchy(known.data)) && now - known.at > 7 * 864e5);
+    const untried = p && !p.last && known?.data.provider && known.data.provider.yahoo === undefined && now - p.updated_at > RETRY_TTL;
+    const stale = !p || untried || p.from_date > from || (w.open && now - p.updated_at > OPEN_TTL);
     if (!needResolve && (!known!.data.priced || !stale)) continue;
     const wantPrices = stale || needResolve;
-    const cost = (needResolve ? 3 : 0) + 1;
+    const cost = (needResolve ? 3 : 0) + FALLBACK_COST;
     if (budget < cost) { remaining++; continue; }
-    budget -= cost;
+    const before = yahoo.requests;
+    if (needResolve) budget -= 3;
     processed++;
     try {
       if (needResolve) {
         const data = await resolveInstrument(w.isin, w.name);
+        // What the second source found out stays when the master data is still incomplete.
+        if (known && sketchy(data)) {
+          data.splits ??= known.data.splits;
+          if (data.provider) data.provider.yahoo ??= known.data.provider?.yahoo;
+        }
         known = { data, at: now };
         writes.push(env.DB.prepare('INSERT OR REPLACE INTO instruments (isin, data, resolved_at) VALUES (?, ?, ?)').bind(w.isin, JSON.stringify(data), now));
       }
-      if (!known!.data.priced || !wantPrices) continue;
-      let series = await fetchHistory(known!.data, from);
-      if (!w.open) { const end = shift(w.to, 10); series = series.filter(s => s[0] <= end); }
+      const inst = known!.data;
+      if (!inst.priced || !wantPrices) continue;
+      const end = w.open ? today : shift(w.to, 10);
+      const stored = async (): Promise<PriceSeries> => JSON.parse((await env.DB.prepare('SELECT series FROM prices WHERE isin = ?').bind(w.isin).first<{ series: string }>())?.series ?? '[]');
+      let series: PriceSeries = [];
+      let failed: unknown = null;
+      if (!blocked) {
+        budget--;
+        try { series = await fetchHistory(inst, from); } catch (e) {
+          failed = e;
+          // Refused once means refused for all, so the rest of the run does not ask again.
+          if (/^Error: 429 /.test(String(e))) { blocked = true; console.warn('onvista history refused', w.isin); }
+        }
+      }
+      if (series.length) {
+        // Closes noted from quotes stay when the source lags behind.
+        const end0 = series[series.length - 1][0];
+        series = [...series, ...(await stored()).filter(s => s[0] > end0)];
+      } else {
+        const complete = p?.last && p.from_date <= from && (!w.open || p.last >= shift(today, quotes[w.isin] ? -GAP_DAYS : -1));
+        if (!complete) {
+          const old = await stored();
+          const head = !old.length || !p || p.from_date > from;
+          const r = await yahoo.history(inst, head ? from : shift(old[old.length - 1][0], -30), today, old);
+          if (inst.provider && (inst.provider.yahoo !== r.symbol || (r.splits.length && !inst.splits))) {
+            inst.provider.yahoo = r.symbol;
+            if (r.splits.length && !inst.splits) inst.splits = r.splits;
+            writes.push(env.DB.prepare('INSERT OR REPLACE INTO instruments (isin, data, resolved_at) VALUES (?, ?, ?)').bind(w.isin, JSON.stringify(inst), known!.at));
+          }
+          if (!r.series.length && failed && !blocked) throw failed;
+          series = mergeSeries(old, r.series);
+        } else {
+          writes.push(env.DB.prepare('UPDATE prices SET updated_at = ? WHERE isin = ?').bind(now, w.isin));
+          continue;
+        }
+      }
+      if (!w.open) series = series.filter(s => s[0] <= end);
       writes.push(env.DB.prepare('INSERT OR REPLACE INTO prices (isin, series, from_date, updated_at) VALUES (?, ?, ?, ?)').bind(w.isin, JSON.stringify(series), from, now));
       updated++;
     } catch (e) {
@@ -259,6 +320,8 @@ async function refresh(env: Env, budget: number, force: boolean): Promise<{ rema
       // Back off instead of retrying on every page load.
       if (p) writes.push(env.DB.prepare('UPDATE prices SET updated_at = ? WHERE isin = ?').bind(now - OPEN_TTL + RETRY_TTL, w.isin));
       else if (known) writes.push(env.DB.prepare('INSERT OR REPLACE INTO prices (isin, series, from_date, updated_at) VALUES (?, ?, ?, ?)').bind(w.isin, '[]', from, now - OPEN_TTL + RETRY_TTL));
+    } finally {
+      budget -= yahoo.requests - before;
     }
   }
   for (let i = 0; i < writes.length; i += 20) await env.DB.batch(writes.slice(i, i + 20));
