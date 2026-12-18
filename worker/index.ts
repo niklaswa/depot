@@ -8,6 +8,7 @@ import { mergeSeries, YahooRun } from '../shared/yahoo';
 import { BACKUP_MAX_FILE, backupCreate, backupDelete, backupExport, BackupError, backupGet, backupList, backupRestore } from './backup';
 import { TR_HISTORY_UNTIL } from '../shared/trsync';
 import { TrError, trForget, trLogin, trPoll, trPreview, trStatus } from './tr';
+import { ScError, scRead } from './sc';
 import { fillHoldings } from './xray';
 import { DEMO, appAuth, appClaim, appDevices, appHolding, appOverview, appTimeline, appXray, appPair, appRevoke, appSignOut } from './app';
 import { bankConnect, BankError, bankPush, bankReady, bankRemove, bankSession, bankState, bankSync, type PushedAccount } from './bank';
@@ -661,6 +662,18 @@ async function api(req: Request, env: Env, ctx: ExecutionContext, path: string):
     }
   }
 
+  if (path === '/api/sc/sync' && method === 'POST') {
+    if (uid !== OWNER) return json({ error: 'forbidden' }, 403);
+    const { token } = (await req.json().catch(() => ({}))) as { token?: string };
+    if (typeof token !== 'string' || !/^[\w.~+/=-]{20,8000}$/.test(token)) return json({ error: 'Die Anmeldung bei Scalable ist abgelaufen.' }, 409);
+    const acts = await env.DB.prepare(`SELECT ${COLS.join(', ')} FROM activities WHERE user_id = ? AND deleted = 0`).bind(uid).all<Activity>();
+    const r = await scRead(token, acts.results);
+    if (r.fresh.length) await backupCreate(env.DB, uid, 'Vor dem Scalable-Sync', true);
+    const added = r.fresh.length ? await addActivities(env, uid, r.fresh, Date.now()) : 0;
+    for (const a of r.accounts) await bankPush(env, uid, a);
+    return json({ added, trades: r.trades, more: r.more });
+  }
+
   if (path.startsWith('/api/bank')) {
     const psu = { ip: req.headers.get('cf-connecting-ip') ?? undefined, agent: req.headers.get('user-agent') ?? undefined };
     // The Enable Banking application only reaches accounts its owner linked, so nobody else gets the feature.
@@ -715,6 +728,7 @@ export default {
         console.error(e);
         if (e instanceof BankError) return json({ error: 'Bank: ' + e.message }, 502);
         if (e instanceof BackupError) return json({ error: e.message }, e.status);
+        if (e instanceof ScError) return json({ error: e.message }, e.status);
         if (e instanceof TrError) return json({ error: e.message }, e.status === 401 ? 409 : e.status);
         return json({ error: e instanceof Error && /Parqet|Aktivitäten/.test(e.message) ? e.message : 'Interner Fehler' }, 500);
       }

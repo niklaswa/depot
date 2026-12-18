@@ -21,11 +21,12 @@ final class API {
     }()
     var token: String? = Keychain.read() { didSet { Keychain.write(token) } }
 
-    func data(_ path: String, method: String = "GET", body: [String: Any]? = nil, auth: Bool = true, query: String? = nil) async throws -> Data {
+    func data(_ path: String, method: String = "GET", body: [String: Any]? = nil, auth: Bool = true, query: String? = nil, timeout: TimeInterval = 30) async throws -> Data {
         var url = base.appending(path: "api" + path)
         if let query, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) { parts.percentEncodedQuery = query; url = parts.url ?? url }
         var req = URLRequest(url: url)
         req.httpMethod = method
+        req.timeoutInterval = timeout
         if auth, let token { req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         if let body { req.httpBody = try JSONSerialization.data(withJSONObject: body); req.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         let (data, res) = try await session.data(for: req)

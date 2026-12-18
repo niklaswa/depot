@@ -134,16 +134,16 @@ async function syncAccount(env: BankEnv, jwt: string, a: AccountRow, psu?: Psu) 
 }
 
 /** Syncs the accounts of one user, or with `uid` unset the accounts that are due for a background run. */
-export async function bankSync(env: BankEnv, uid: string | null, psu?: Psu): Promise<{ accounts: number; rows: number; failed: number }> {
-  if (!bankReady(env)) return { accounts: 0, rows: 0, failed: 0 };
+export async function bankSync(env: BankEnv, uid: string | null, psu?: Psu): Promise<{ accounts: number; rows: number; failed: number; expired: number }> {
+  if (!bankReady(env)) return { accounts: 0, rows: 0, failed: 0, expired: 0 };
   const now = Date.now();
   const q = `SELECT a.user_id, a.uid, a.session_id, a.valid_until, a.synced_at, (SELECT MAX(date) FROM bank_tx t WHERE t.user_id = a.user_id AND t.account = a.uid AND t.pending = 0) last_date FROM bank_accounts a`;
   const list = uid
     ? await env.DB.prepare(q + " WHERE a.user_id = ? AND a.session_id NOT IN ('tr', 'push')").bind(uid).all<AccountRow>()
-    : await env.DB.prepare(q + " WHERE a.session_id NOT IN ('tr', 'push') AND a.status = 'ok' AND a.valid_until > ?1 AND COALESCE(a.synced_at, 0) < ?2 LIMIT 20").bind(now, now - BACKGROUND_INTERVAL).all<AccountRow>();
-  if (!list.results.length) return { accounts: 0, rows: 0, failed: 0 };
+    : await env.DB.prepare(q + " WHERE a.session_id NOT IN ('tr', 'push') AND a.status IN ('ok', 'error') AND a.valid_until > ?1 AND COALESCE(a.synced_at, 0) < ?2 LIMIT 20").bind(now, now - BACKGROUND_INTERVAL).all<AccountRow>();
+  if (!list.results.length) return { accounts: 0, rows: 0, failed: 0, expired: 0 };
   const jwt = await token(env);
-  let rows = 0, failed = 0;
+  let rows = 0, failed = 0, expired = 0;
   for (const a of list.results) {
     try {
       if (a.valid_until < now) throw new BankError('expired', 401);
@@ -154,10 +154,11 @@ export async function bankSync(env: BankEnv, uid: string | null, psu?: Psu): Pro
       console.error('bank sync failed', a.uid, String(e));
       // 401/403/404/422 mean the consent is gone; anything else is retried on the next run.
       const gone = [401, 403, 404, 422].includes(status);
+      if (gone) expired++;
       await env.DB.prepare('UPDATE bank_accounts SET status = ?, synced_at = ? WHERE user_id = ? AND uid = ?').bind(gone ? 'expired' : 'error', now, a.user_id, a.uid).run();
     }
   }
-  return { accounts: list.results.length, rows, failed };
+  return { accounts: list.results.length, rows, failed, expired };
 }
 
 export async function bankState(env: BankEnv, uid: string) {

@@ -3328,6 +3328,470 @@
           }
         }
       }
+    },
+    "Kontostand und Umsätze": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontostand und Umsätze"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Balance and transactions"
+          }
+        }
+      }
+    },
+    "Neu verbinden": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu verbinden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect"
+          }
+        }
+      }
+    },
+    "Anmelden": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmelden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in"
+          }
+        }
+      }
+    },
+    "Anmeldung entfernen": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmeldung entfernen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove sign-in"
+          }
+        }
+      }
+    },
+    "Erträge und Konten abgleichen": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erträge und Konten abgleichen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync income and accounts"
+          }
+        }
+      }
+    },
+    "Holt Dividenden, Zinsen und Kontostände.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Holt Dividenden, Zinsen und Kontostände."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetches dividends, interest and balances."
+          }
+        }
+      }
+    },
+    "Du meldest dich direkt bei Scalable an, etwa einmal pro Woche.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du meldest dich direkt bei Scalable an, etwa einmal pro Woche."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You sign in directly at Scalable, about once a week."
+          }
+        }
+      }
+    },
+    "Melde dich bei Scalable an und bestätige in der Scalable-App.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Melde dich bei Scalable an und bestätige in der Scalable-App."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in at Scalable and confirm in the Scalable app."
+          }
+        }
+      }
+    },
+    "Konten aktuell, keine neuen Erträge.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konten aktuell, keine neuen Erträge."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accounts up to date, no new income."
+          }
+        }
+      }
+    },
+    "Es gibt noch mehr, tippe noch einmal.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es gibt noch mehr, tippe noch einmal."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is more, tap again."
+          }
+        }
+      }
+    },
+    "Käufe und Verkäufe werden noch nicht übernommen.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Käufe und Verkäufe werden noch nicht übernommen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Purchases and sales are not imported yet."
+          }
+        }
+      }
+    },
+    "Scalable hat die Anmeldung abgelehnt.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scalable hat die Anmeldung abgelehnt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scalable declined the sign-in."
+          }
+        }
+      }
+    },
+    "Scalable nimmt die App gerade nicht an.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scalable nimmt die App gerade nicht an."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scalable is not accepting the app right now."
+          }
+        }
+      }
+    },
+    "Scalable ist gerade nicht erreichbar.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scalable ist gerade nicht erreichbar."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scalable cannot be reached right now."
+          }
+        }
+      }
+    },
+    "Die Anmeldung bei Scalable ist abgelaufen.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Anmeldung bei Scalable ist abgelaufen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sign-in at Scalable has expired."
+          }
+        }
+      }
+    },
+    "Scalable hat die Anfrage abgelehnt.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scalable hat die Anfrage abgelehnt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scalable declined the request."
+          }
+        }
+      }
+    },
+    "Scalable konnte die Daten nicht liefern.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scalable konnte die Daten nicht liefern."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scalable could not deliver the data."
+          }
+        }
+      }
+    },
+    "Scalable hat unerwartet geantwortet.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scalable hat unerwartet geantwortet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scalable gave an unexpected answer."
+          }
+        }
+      }
+    },
+    "Scalable bietet diese Abfrage gerade nicht an.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scalable bietet diese Abfrage gerade nicht an."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scalable does not offer this query right now."
+          }
+        }
+      }
+    },
+    "Kein Broker-Portfolio bei Scalable gefunden.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Broker-Portfolio bei Scalable gefunden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No broker portfolio found at Scalable."
+          }
+        }
+      }
+    },
+    "Dieses Scalable-Konto hat zu viele Buchungen für einen Abgleich in der App.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Scalable-Konto hat zu viele Buchungen für einen Abgleich in der App."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Scalable account has too many entries to sync in the app."
+          }
+        }
+      }
+    },
+    "Die Freigabe bei der Bank ist abgelaufen.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Freigabe bei der Bank ist abgelaufen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The consent at the bank has expired."
+          }
+        }
+      }
+    },
+    "Stand %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stand %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As of %@"
+          }
+        }
+      }
+    },
+    "Noch nicht abgerufen.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch nicht abgerufen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not fetched yet."
+          }
+        }
+      }
+    },
+    "Rufe Umsätze ab …": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rufe Umsätze ab …"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetching transactions …"
+          }
+        }
+      }
+    },
+    "Öffne die Freigabe der Bank …": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne die Freigabe der Bank …"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening the bank's consent page …"
+          }
+        }
+      }
+    },
+    "Die Bank hat die Freigabe abgelehnt.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Bank hat die Freigabe abgelehnt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The bank declined the consent."
+          }
+        }
+      }
+    },
+    "Die Bank hat nicht alle Konten geliefert. Versuch es später noch einmal.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Bank hat nicht alle Konten geliefert. Versuch es später noch einmal."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The bank did not deliver all accounts. Try again later."
+          }
+        }
+      }
+    },
+    "Alles aktuell.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles aktuell."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything up to date."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

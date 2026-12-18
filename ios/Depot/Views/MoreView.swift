@@ -28,7 +28,12 @@ struct MoreView: View {
                     }
                 }
             }
-            if o.user.owner, !store.demo { TrSyncCard() }
+            if o.user.owner, !store.demo {
+                TrSyncCard()
+                ScalableSyncCard()
+                let linked = (o.bank?.accounts ?? []).filter { $0.consent == true }
+                ForEach(Array(Set(linked.map(\.bank))).sorted(), id: \.self) { bank in BankSyncCard(accounts: linked.filter { $0.bank == bank }) }
+            }
             SectionTitle(text: "Konto")
             Card {
                 VStack(spacing: 16) {
@@ -50,7 +55,7 @@ struct MoreView: View {
             Text("Import, Steuern und weitere Analysen findest du auf der Website.").font(.caption).foregroundStyle(Color.faint).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
         }
         .confirmationDialog("Dieses Gerät abmelden?", isPresented: $confirmSignOut, titleVisibility: .visible) {
-            Button("Abmelden", role: .destructive) { TrLogin.clear(); Task { await store.signOut() } }
+            Button("Abmelden", role: .destructive) { TrLogin.clear(); ScalableAuth.clear(); Task { await store.signOut() } }
         }
     }
 

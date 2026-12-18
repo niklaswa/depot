@@ -12,7 +12,7 @@ struct Overview: Codable {
     struct Payer: Codable, Identifiable { var isin: String?; var name: String; var gross: Double; var id: String { isin ?? name } }
     struct Payment: Codable, Identifiable { var id, type, date: String; var isin: String?; var name: String; var amount, tax: Double }
     struct Income: Codable { var years: [Year]; var payers: [Payer]; var recent: [Payment] }
-    struct Account: Codable, Identifiable { var uid, bank, name: String; var brand: String?; var balance, at: Double; var id: String { uid } }
+    struct Account: Codable, Identifiable { var uid, bank, name: String; var brand: String?; var balance, at: Double; var consent, expired: Bool?; var id: String { uid } }
     /** Total wealth per day from `start` on: cash, depot value, and what of the depot was paid in. */
     struct History: Codable {
         struct Late: Codable { var name, first: String }
