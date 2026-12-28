@@ -45,14 +45,16 @@ const tip = () => ({
     const [w, h] = size.contentSize;
     // The side depends on the pointer alone, never on the content width, so it flips once per pass instead of flickering.
     let x = pt[0] > host.width / 2 ? pt[0] - w - 16 : pt[0] + 16, y = pt[1] + 14;
-    if (host.left + x + w > innerWidth - 8) x = innerWidth - 8 - w - host.left;
+    // Not innerWidth: on phones that grows with whatever sticks out, the tooltip itself included.
+    const right = document.documentElement.clientWidth - 8;
+    if (host.left + x + w > right) x = right - w - host.left;
     if (host.left + x < 8) x = 8 - host.left;
     if (host.top + y + h > innerHeight - 8) y = pt[1] - h - 14;
     return [x, y];
   },
 });
 const row = (color: string, name: string, value: string) =>
-  `<div style="display:flex;gap:16px;justify-content:space-between;align-items:center"><span><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${color};margin-right:6px"></i>${name}</span><b style="font-variant-numeric:tabular-nums">${value}</b></div>`;
+  `<div style="display:flex;gap:16px;justify-content:space-between;align-items:center"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${color};margin-right:6px"></i>${name}</span><b style="font-variant-numeric:tabular-nums">${value}</b></div>`;
 
 export interface LineSeries { name: string; data: (number | null)[]; color: string; area?: boolean; dashed?: boolean; /** Series with the same key are drawn on top of each other. */ stack?: string }
 export type TipRow = { color: string; name: string; value: string };
@@ -218,7 +220,9 @@ export function barOption(labels: string[], series: { name: string; data: number
       formatter: (ps: any) => {
         const rows = ps.filter((p: any) => Math.abs(p.value) > 0.004);
         const total = rows.reduce((s: number, p: any) => s + p.value, 0);
-        return `<div style="color:${INK.soft};margin-bottom:4px">${ps[0].axisValue}</div>` + rows.map((p: any) => row(p.color, p.seriesName, fmt(p.value))).join('') + (rows.length > 1 && opts.stack ? row('transparent', t('Summe'), fmt(total)) : '');
+        const html = `<div style="color:${INK.soft};margin-bottom:4px">${ps[0].axisValue}</div>` + rows.map((p: any) => row(p.color, p.seriesName, fmt(p.value))).join('') + (rows.length > 1 && opts.stack ? row('transparent', t('Summe'), fmt(total)) : '');
+        // The parts differ from bar to bar, so a stack keeps one width and cuts long names, otherwise the tooltip jumps with every bar.
+        return opts.stack ? `<div style="width:min(270px,calc(100vw - 42px))">${html}</div>` : html;
       },
     },
     xAxis: { type: 'category', data: labels, axisLine: { lineStyle: { color: INK.grid } }, axisTick: { show: false }, axisLabel: { color: INK.muted, fontSize: 11, hideOverlap: true } },
