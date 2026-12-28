@@ -30,7 +30,7 @@ EN = {
     'Name': 'Name', 'Name oder ISIN': 'Name or ISIN', 'Noch keine Aktivitäten': 'No activities yet', 'Noch keine Dividenden': 'No dividends yet', 'Positionen': 'Holdings',
     'Portfoliowert': 'Portfolio value', 'Pro Jahr': 'Per year', 'Realisiert': 'Realized', 'Region': 'Region', 'Reihe': 'Series', 'Rendite': 'Return', 'Rendite pro Jahr': 'Return per year',
     'Sobald Ausschüttungen oder Zinsen gebucht sind, erscheinen sie hier.': 'Distributions and interest show up here once they are booked.',
-    'Sonstiges': 'Other', 'Sortierung': 'Sort', 'Steuern': 'Taxes', 'TTWROR': 'TTWROR', 'Tag': 'Day', 'Unerwartete Antwort': 'Unexpected response',
+    'Sonstige': 'Other', 'Sonstiges': 'Other', 'Sortierung': 'Sort', 'Steuern': 'Taxes', 'TTWROR': 'TTWROR', 'Tag': 'Day', 'Unerwartete Antwort': 'Unexpected response',
     'Verbinden': 'Connect', 'Verkauf': 'Sell', 'Verlauf nicht geladen': 'History not loaded', 'Website öffnen': 'Open website', 'Weitere': 'Other', 'Wert': 'Value',
     'Wertentwicklung, Dividenden und Kurse, direkt aus deinem Depot auf %@.': 'Performance, dividends and prices, straight from your portfolio on %@.',
     'Zinsen': 'Interest', 'Lädt': 'Loading', 'Deine Käufe': 'Your purchases', 'noch %@ von %@': '%1$@ of %2$@ left', 'Weniger anzeigen': 'Show less', 'Alle %lld Käufe anzeigen': 'Show all %lld purchases',

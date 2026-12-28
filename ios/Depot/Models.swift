@@ -8,10 +8,11 @@ struct Overview: Codable {
     struct Day: Codable { var gain, pct: Double; var up, down: Int }
     struct Slice: Codable, Identifiable { var key: String; var value: Double; var id: String { key } }
     struct Allocation: Codable { var type, region, sector: [Slice] }
-    struct Year: Codable, Identifiable { var year: Int; var gross, net: Double; var months: [Double]; var id: Int { year } }
+    /** `parts` splits the months by payer, in the order of `Income.split`; one more row than names sums up the others. */
+    struct Year: Codable, Identifiable { var year: Int; var gross, net: Double; var months: [Double]; var parts: [[Double]]?; var id: Int { year } }
     struct Payer: Codable, Identifiable { var isin: String?; var name: String; var gross: Double; var id: String { isin ?? name } }
     struct Payment: Codable, Identifiable { var id, type, date: String; var isin: String?; var name: String; var amount, tax: Double }
-    struct Income: Codable { var years: [Year]; var payers: [Payer]; var recent: [Payment] }
+    struct Income: Codable { var years: [Year]; var split: [String]?; var payers: [Payer]; var recent: [Payment] }
     struct Account: Codable, Identifiable { var uid, bank, name: String; var brand: String?; var balance, at: Double; var consent, expired: Bool?; var id: String { uid } }
     /** Total wealth per day from `start` on: cash, depot value, and what of the depot was paid in. */
     struct History: Codable {

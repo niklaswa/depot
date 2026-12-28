@@ -208,6 +208,8 @@ export function LineChart({ title, days, series, kind, marks, height = 300, meas
 
 export function barOption(labels: string[], series: { name: string; data: number[]; color: string }[], opts: { stack?: boolean; fmt?: (v: number) => string } = {}): echarts.EChartsOption {
   const fmt = opts.fmt ?? eur;
+  // In a stack only the topmost segment of each bar is rounded, passing over slivers too thin to show it.
+  const top = opts.stack ? labels.map((_, k) => { const min = series.reduce((t, s) => t + Math.max(s.data[k], 0), 0) * 0.02; return series.reduce((t, s, i) => (s.data[k] > min ? i : t), -1); }) : [];
   return {
     animation: !REDUCED, animationDuration: 450, animationDurationUpdate: 250, animationEasing: 'cubicOut',
     grid: { left: 8, right: 16, top: 16, bottom: 4, containLabel: true },
@@ -222,8 +224,8 @@ export function barOption(labels: string[], series: { name: string; data: number
     xAxis: { type: 'category', data: labels, axisLine: { lineStyle: { color: INK.grid } }, axisTick: { show: false }, axisLabel: { color: INK.muted, fontSize: 11, hideOverlap: true } },
     yAxis: { type: 'value', splitLine: { lineStyle: { color: INK.grid } }, axisLabel: { color: INK.muted, fontSize: 11, formatter: (v: number) => (Math.abs(v) >= 1000 ? thousands(v) : String(v)) } },
     series: series.map((s, i) => ({
-      name: s.name, type: 'bar', data: s.data, stack: opts.stack ? 'a' : undefined, barMaxWidth: 28, barGap: '15%',
-      itemStyle: { color: s.color, borderRadius: !opts.stack || i === series.length - 1 ? [4, 4, 0, 0] : 0, borderColor: INK.surface, borderWidth: opts.stack ? 1 : 0 },
+      name: s.name, type: 'bar', data: opts.stack ? s.data.map((v, k) => (top[k] === i ? { value: v, itemStyle: { borderRadius: [4, 4, 0, 0] } } : v)) : s.data, stack: opts.stack ? 'a' : undefined, barMaxWidth: 28, barGap: '15%',
+      itemStyle: { color: s.color, borderRadius: opts.stack ? 0 : [4, 4, 0, 0], borderColor: INK.surface, borderWidth: opts.stack ? 1 : 0 },
     })) as any,
   };
 }

@@ -34,6 +34,9 @@ async function load(env: AppEnv, uid: string, prices: Record<string, PriceSeries
 
 const actOut = (a: Activity) => ({ id: a.id, type: a.type, date: a.date, isin: a.isin, name: a.name, shares: a.shares, price: a.price, amount: r2(a.amount), fee: r2(a.fee), tax: r2(a.tax) });
 
+/** Payers with a color of their own in the income charts. */
+const SPLIT = 8;
+
 /** Everything the start screens show, in one response. */
 export async function appOverview(env: AppEnv, uid: string, owner: boolean, prices: Record<string, PriceSeries>, lang: Lang = 'de') {
   const demo = uid === DEMO;
@@ -70,6 +73,13 @@ export async function appOverview(env: AppEnv, uid: string, owner: boolean, pric
     e.gross += a.amount;
   }
 
+  const ranked = [...payers].sort((a, b) => b[1].gross - a[1].gross);
+  // The bars are split by the largest payers. A last row without a name sums up the others.
+  const slots = new Map(ranked.slice(0, SPLIT).map(([k], i) => [k, i]));
+  const rows = Math.min(ranked.length, SPLIT + 1);
+  const parts = new Map([...years.keys()].map(y => [y, Array.from({ length: rows }, () => new Array<number>(12).fill(0))]));
+  for (const a of income) parts.get(+a.date.slice(0, 4))![slots.get(a.isin ?? a.name) ?? SPLIT][+a.date.slice(5, 7) - 1] += a.amount;
+
   return {
     user: { name: me?.name ?? 'Depot', owner }, today: m.days[n - 1], pricesAt: Number(at?.value ?? 0),
     start: m.days[0],
@@ -95,8 +105,9 @@ export async function appOverview(env: AppEnv, uid: string, owner: boolean, pric
       sector: breakdown(open, 'sector').slice(0, 14).map(b => ({ key: dataName(b.key, lang), value: r2(b.value) })),
     },
     income: {
-      years: [...years.values()].sort((a, b) => a.year - b.year).map(y => ({ year: y.year, gross: r2(y.gross), net: r2(y.net), months: y.months.map(r2) })),
-      payers: [...payers.values()].sort((a, b) => b.gross - a.gross).slice(0, 12).map(p => ({ ...p, gross: r2(p.gross) })),
+      years: [...years.values()].sort((a, b) => a.year - b.year).map(y => ({ year: y.year, gross: r2(y.gross), net: r2(y.net), months: y.months.map(r2), parts: parts.get(y.year)!.map(p => p.map(r2)) })),
+      split: ranked.slice(0, SPLIT).map(([, p]) => p.name),
+      payers: ranked.slice(0, 12).map(([, p]) => ({ ...p, gross: r2(p.gross) })),
       recent: income.slice(-40).reverse().map(a => ({ id: a.id, type: a.type, date: a.date.slice(0, 10), isin: a.isin, name: names(a.isin, a.name), amount: r2(a.amount), tax: r2(a.tax) })),
     },
     activities: acts.slice(-150).reverse().map(a => ({ ...actOut(a), name: names(a.isin, a.name) })),

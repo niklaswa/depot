@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
+import type { EChartsOption } from 'echarts';
 import { useStore } from '../store';
-import { day, eur, MONTHS, pct, SERIES } from '../format';
+import { day, eur, MONTHS, OTHER, pct, SERIES } from '../format';
 import { Avatar, barOption, Card, categoryLineOption, DataTable, EChart, go, Legend, LineChart, Stat, Tabs, type LineSeries } from '../ui';
 import { Top } from '../main';
 import { lang, t, tn } from '../i18n';
@@ -75,7 +76,27 @@ export default function Dividends() {
     const monthSum = (y: string, k: number) => sum(divs.filter(x => x.date.startsWith(`${y}-${String(k + 1).padStart(2, '0')}`)));
     const show = years.slice(-4);
     const thisYear = s.today.slice(0, 4), thisMonth = +s.today.slice(5, 7) - 1;
-    if (view === 'Jährlich') return barOption(years, [{ name: t('Dividenden'), data: years.map(y => r2(sum(divs.filter(x => x.date.startsWith(y))))), color: SERIES[0] }]);
+    // Bars split by payer: the largest ones of the shown payments, the rest is summed up.
+    const split = (list: typeof divs, keys: string[], label: (k: string) => string) => {
+      const id = (x: (typeof divs)[number]) => x.isin ?? x.name;
+      const rank = (l: typeof divs) => {
+        const total = new Map<string, number>();
+        for (const x of l) total.set(id(x), (total.get(id(x)) ?? 0) + x.amount);
+        return [...total].sort((p, q) => q[1] - p[1]).slice(0, SERIES.length).map(p => p[0]);
+      };
+      // The largest payers overall keep their color in every range and view, others take the colors left over.
+      const fixed = rank(divs), shown = rank(list), slots: (string | undefined)[] = SERIES.map((_, i) => (shown.includes(fixed[i]) ? fixed[i] : undefined));
+      for (const p of shown) if (!slots.includes(p)) slots[slots.indexOf(undefined)] = p;
+      const at = new Map(keys.map((k, i) => [k, i])), rows = Array.from({ length: SERIES.length + 1 }, () => keys.map(() => 0));
+      for (const x of list) {
+        const slot = slots.indexOf(id(x)), k = at.get(x.date.slice(0, keys[0].length));
+        if (k !== undefined) rows[slot < 0 ? SERIES.length : slot][k] += val(x);
+      }
+      const name = (p: string) => m.byIsin.get(p)?.name ?? list.find(x => id(x) === p)?.name ?? p;
+      const series = rows.map((data, i) => ({ name: i < SERIES.length ? (slots[i] ? name(slots[i]!) : '') : t('Sonstige'), color: SERIES[i] ?? OTHER, data: data.map(r2) })).filter(x => x.data.some(v => v));
+      return { option: barOption(keys.map(label), series, { stack: true }), payers: series.map(x => ({ name: x.name, color: x.color })) };
+    };
+    if (view === 'Jährlich') return { split: split(divs, years, y => y) };
     if (view === 'Jahresvergleich') return barOption(MONTHS, show.map((y, i) => ({ name: y, color: SERIES[i], data: MONTHS.map((_, k) => r2(monthSum(y, k))) })));
     if (view === 'Kumuliert pro Jahr')
       return categoryLineOption(MONTHS, show.map((y, i) => { let acc = 0; return { name: y, color: SERIES[i], data: MONTHS.map((_, k) => (y === thisYear && k > thisMonth ? null : r2((acc += monthSum(y, k))))) }; }));
@@ -88,14 +109,11 @@ export default function Dividends() {
       const days = m.days.slice(from);
       return { line: { days, series: [{ name: t('Dividenden kumuliert'), color: SERIES[0], area: true, data: days.map((_, i) => r2((acc += perDay[from + i]))) }] } };
     }
-    const buckets = new Map<string, number>();
-    for (let i = from; i <= b; i++) { const k = m.days[i].slice(0, 7); if (!buckets.has(k)) buckets.set(k, 0); }
-    for (const x of inRange) { const k = x.date.slice(0, 7); buckets.set(k, (buckets.get(k) ?? 0) + val(x)); }
-    const keys = [...buckets.keys()].sort();
-    return barOption(keys.map(k => MONTHS[+k.slice(5) - 1] + ' ' + k.slice(2, 4)), [{ name: t('Dividenden'), data: keys.map(k => r2(buckets.get(k)!)), color: SERIES[0] }]);
+    const keys = [...new Set([...m.days.slice(from, b + 1), ...inRange.map(x => x.date)].map(d => d.slice(0, 7)))].sort();
+    return { split: split(inRange, keys, k => MONTHS[+k.slice(5) - 1] + ' ' + k.slice(2, 4)) };
   }, [divs, inRange, years, view, net, m, a, b, s.today]);
 
-  const line = (chart as { line?: { days: string[]; series: LineSeries[] } }).line;
+  const { line, split } = chart as { line?: { days: string[]; series: LineSeries[] }; split?: { option: EChartsOption; payers: { name: string; color: string }[] } };
 
   const perHolding = useMemo(() => {
     const map = new Map<string, { isin: string; name: string; total: number; last12: number; count: number; cost: number; value: number }>();
@@ -168,7 +186,8 @@ export default function Dividends() {
           </div>
         </Card>
         <Card title={t('Entwicklung')} action={<Tabs value={view} onChange={setView} options={VIEWS.map(v => ({ id: v, label: t(v) }))} />}>
-          {line ? <LineChart title={t('Dividenden kumuliert')} days={line.days} series={line.series} kind="eur" height={300} /> : <EChart option={chart} height={300} />}
+          {line ? <LineChart title={t('Dividenden kumuliert')} days={line.days} series={line.series} kind="eur" height={300} /> : <EChart option={split?.option ?? (chart as EChartsOption)} height={300} />}
+          {split && <Legend items={split.payers} />}
           {(view === 'Jahresvergleich' || view === 'Kumuliert pro Jahr') && <Legend items={years.slice(-4).map((y, i) => ({ name: y, color: SERIES[i] }))} />}
           {(view === 'Monatlich' || view === 'Kumuliert gesamt') && <p className="muted" style={{ marginTop: 8, fontSize: 12 }}>{t('Zeigt den oben gewählten Zeitraum.')}</p>}
         </Card>

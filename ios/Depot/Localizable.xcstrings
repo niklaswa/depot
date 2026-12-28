@@ -2449,6 +2449,22 @@
         }
       }
     },
+    "Sonstige": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonstige"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other"
+          }
+        }
+      }
+    },
     "Sonstiges": {
       "localizations": {
         "de": {
