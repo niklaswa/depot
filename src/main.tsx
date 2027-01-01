@@ -21,6 +21,7 @@ import Manage from './pages/Manage';
 import Watchlists from './pages/Watchlists';
 import ImportPage from './pages/Import';
 import Bank from './pages/Bank';
+import Market from './pages/Market';
 
 const NAV = [
   { path: '/', label: 'Dashboard', short: 'Dashboard' },
@@ -28,6 +29,7 @@ const NAV = [
   { path: '/aktivitaeten', label: t('Aktivitäten'), short: t('Aktivitäten') },
   { path: '/dividenden', label: t('Dividenden'), short: t('Dividenden') },
   { path: '/steuern', label: t('Steuern'), short: t('Steuern') },
+  { path: '/markt', label: t('Markt'), short: t('Markt') },
 ];
 /** The bank page exists for the owner only, see the bank routes of the worker. */
 let bankOpen = false;
@@ -113,6 +115,7 @@ const SUBS: Record<string, string> = {
   [t('Aktivitäten')]: t('Alle Käufe, Verkäufe und Ausschüttungen.'),
   [t('Dividenden')]: t('Ausschüttungen pro Monat und Jahr und was als Nächstes kommt.'),
   [t('Steuern')]: t('Freistellungsauftrag, Verlusttöpfe und steuerrelevante Buchungen.'),
+  [t('Markt')]: t('Was die Börsen bewegt: Indizes, Branchen und Nachrichten.'),
   [t('Portfolios & Ansichten')]: t('Portfolios, Tags und gespeicherte Ansichten verwalten.'),
   Watchlists: t('Wertpapiere, die du im Auge behältst.'),
   Import: t('Abrechnungen als PDF einlesen oder aus Parqet übernehmen.'),
@@ -335,12 +338,13 @@ const ICONS: Record<string, string> = {
   '/aktivitaeten': 'M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z',
   '/dividenden': 'M11.8 10.9c-2.27-.59-3-1.2-3-2.15 0-1.09 1.01-1.85 2.7-1.85 1.78 0 2.44.85 2.5 2.1h2.21c-.07-1.72-1.12-3.3-3.21-3.81V3h-3v2.16c-1.94.42-3.5 1.68-3.5 3.61 0 2.31 1.91 3.46 4.7 4.13 2.5.6 3 1.48 3 2.41 0 .69-.49 1.79-2.7 1.79-2.06 0-2.87-.92-2.98-2.1h-2.2c.12 2.19 1.76 3.42 3.68 3.83V21h3v-2.15c1.95-.37 3.5-1.5 3.5-3.55 0-2.84-2.43-3.81-4.7-4.4z',
   '/steuern': 'M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm-4.5 8a1.5 1.5 0 110 3 1.5 1.5 0 010-3zm5 8a1.5 1.5 0 110-3 1.5 1.5 0 010 3zM9 18l-1-1 7-7 1 1-7 7zM13 9V3.5L18.5 9H13z',
+  '/markt': 'M3.5 18.49l6-6.01 4 4L22 6.92l-1.41-1.41-7.09 7.97-4-4L2 16.99z',
   '/portfolios': 'M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z',
   '/watchlists': 'M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z',
   '/konto': 'M21 18v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v1h-9a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h9zm-9-2h10V8H12v8zm4-2.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z',
   '/import': 'M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z',
 };
-const OUTLINE: Record<string, GlyphName> = { '/': 'grid', '/analyse': 'pie', '/aktivitaeten': 'list', '/dividenden': 'coin', '/steuern': 'percent', '/portfolios': 'folder', '/watchlists': 'star', '/konto': 'wallet', '/import': 'download' };
+const OUTLINE: Record<string, GlyphName> = { '/': 'grid', '/analyse': 'pie', '/aktivitaeten': 'list', '/dividenden': 'coin', '/steuern': 'percent', '/markt': 'globe', '/portfolios': 'folder', '/watchlists': 'star', '/konto': 'wallet', '/import': 'download' };
 const Icon = ({ path }: { path: string }) => (isCockpit() ? <Glyph name={OUTLINE[path]} className="nav-icon" /> : <svg className="nav-icon" viewBox="0 0 24 24" aria-hidden><path d={ICONS[path]} fill="currentColor" /></svg>);
 
 function App() {
@@ -379,6 +383,7 @@ function App() {
   else if (base === '/aktivitaeten') page = <Activities />;
   else if (base === '/dividenden') page = <Dividends />;
   else if (base === '/steuern') page = <Taxes />;
+  else if (base === '/markt') page = <Market />;
   else if (base === '/portfolios') page = <Manage />;
   else if (base === '/watchlists') page = <Watchlists />;
   else if (base === '/konto' && bankOpen) page = <Bank />;

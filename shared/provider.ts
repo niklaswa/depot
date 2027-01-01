@@ -9,7 +9,7 @@ export const MASTER_VERSION = 5;
 const DEEP_MARKETS = ['GER', 'FRA', 'STU', 'TRO', 'LSX', 'MUN', 'DUS'];
 const SNAPSHOT: Record<string, string> = { STOCK: 'stocks', FUND: 'funds', DERIVATIVE: 'derivatives', BOND: 'bonds' };
 
-async function get(path: string): Promise<any> {
+export async function get(path: string): Promise<any> {
   const res = await fetch(API + path, { headers: HEADERS });
   if (!res.ok) throw new Error(`${res.status} ${path}`);
   return res.json();

@@ -18,6 +18,7 @@ const DATA_EN: Record<string, string> = {
   Europa: 'Europe', Euroland: 'Eurozone', Eurozone: 'Eurozone', Asien: 'Asia', Nordamerika: 'North America', International: 'International', Schwellenländer: 'Emerging markets', Welt: 'World', Krypto: 'Crypto',
   Barmittel: 'Cash', 'Barmittel und sonst. VM': 'Cash and other assets', Unbekannt: 'Unknown', Sonstige: 'Other', Sonstiges: 'Other', Weitere: 'Other', Diverse: 'Various', 'diverse Branchen': 'Various sectors',
   // Sectors and fund categories
+  'Chemie / Pharma / Gesundheit': 'Chemicals / Pharma / Health', 'Energie / Rohstoffe': 'Energy / Commodities', Handel: 'Retail', Bauindustrie: 'Construction',
   'IT/Telekommunikation': 'IT/Telecommunications', Finanzen: 'Financials', Finanzsektor: 'Financials', Gesundheitswesen: 'Health care', Energie: 'Energy', Immobilien: 'Real estate', Versorger: 'Utilities', Rohstoffe: 'Materials',
   Industrie: 'Industrials', Konsumgüter: 'Consumer goods', 'Konsumgüter zyklisch': 'Consumer discretionary', 'Konsumgüter nicht-zyklisch': 'Consumer staples', Informationstechnologie: 'Information technology', Technologie: 'Technology',
   Telekommunikation: 'Telecommunications', Telekomdienste: 'Telecom services', Software: 'Software', 'Computer Hardware': 'Computer hardware', Medien: 'Media', 'Medien/Entertainment/ Freizeit': 'Media/Entertainment/Leisure',

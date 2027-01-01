@@ -13,6 +13,7 @@ A self-hosted portfolio tracker for stocks, ETFs and crypto. It runs as a single
 - **X-Ray for funds.** See which single stocks, countries and sectors sit inside your ETFs, where positions overlap, and a world map of where the money actually is. The full constituent lists are fetched from the issuers (iShares, Vanguard, Amundi, Xtrackers, VanEck) for every fund somebody holds and refreshed monthly.
 - **Dividends.** Payments per month and year, yield on cost and a calendar for the next twelve months.
 - **Taxes (Germany).** Exemption order, loss pots, advance lump sum (Vorabpauschale) and a planner for using the allowance.
+- **Market overview.** Heatmap of the largest shares, movers of the day, 52-week highs and lows, sectors with valuation, and market news for the S&P 500, STOXX Europe 600, DAX and other indices.
 - **Bank accounts.** Balances and transactions through PSD2 (Enable Banking) or CSV, total wealth across depot and cash, and milestones per birthday.
 - **Live quotes.** Daily closes plus the running day, refreshed on a schedule and whenever the page is open.
 - **Works offline.** Installable PWA that shows the last known state without a connection.

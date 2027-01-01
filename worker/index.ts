@@ -10,6 +10,7 @@ import { TR_HISTORY_UNTIL } from '../shared/trsync';
 import { TrError, trForget, trLogin, trPoll, trPreview, trStatus } from './tr';
 import { ScError, scRead } from './sc';
 import { fillHoldings } from './xray';
+import { marketIndex, marketNews } from './market';
 import { DEMO, appAuth, appClaim, appDevices, appHolding, appOverview, appTimeline, appXray, appPair, appRevoke, appSignOut } from './app';
 import { bankConnect, BankError, bankPush, bankReady, bankRemove, bankSession, bankState, bankSync, type PushedAccount } from './bank';
 
@@ -589,6 +590,13 @@ async function api(req: Request, env: Env, ctx: ExecutionContext, path: string):
     if (data.length > 1_900_000 || !Array.isArray(JSON.parse(data))) return json({ error: 'ungültig' }, 400);
     await env.DB.prepare('INSERT OR REPLACE INTO fund_holdings (isin, data, updated_at) VALUES (?, ?, ?)').bind(fh[1], data, Date.now()).run();
     return json({ ok: true });
+  }
+
+  const market = path.match(/^\/api\/market\/([a-z0-9]{2,12})$/);
+  if (market && method === 'GET') {
+    const data = market[1] === 'news' ? await marketNews(env) : await marketIndex(env, market[1]);
+    if (data === undefined) return json({ error: 'not found' }, 404);
+    return data ? json(data) : json({ error: 'Die Marktdaten sind gerade nicht erreichbar. Bitte später erneut versuchen.' }, 503);
   }
 
   if (path === '/api/search' && method === 'GET') {
